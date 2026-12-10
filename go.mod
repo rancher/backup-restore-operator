@@ -2,7 +2,7 @@ module github.com/rancher/backup-restore-operator
 
 go 1.26.0
 
-toolchain go1.26.12
+toolchain go1.27.5
 
 replace (
 	github.com/google/cel-go => github.com/google/cel-go v0.30.0
