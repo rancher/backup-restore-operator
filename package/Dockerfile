@@ -1,4 +1,4 @@
-ARG GO_IMAGE=registry.suse.com/rancher/appco-go:1.26.12
+ARG GO_IMAGE=registry.suse.com/rancher/appco-go:1.27.5
 ARG BCI_VERSION=16.0
 ARG FINAL_IMAGE=registry.suse.com/bci/bci-nano:${BCI_VERSION}
 
