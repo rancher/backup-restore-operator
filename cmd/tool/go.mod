@@ -2,7 +2,7 @@ module github.com/rancher/backup-restore-operator/cmd/tool
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 replace github.com/rancher/backup-restore-operator => ../../
 
