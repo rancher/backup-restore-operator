@@ -249,6 +249,22 @@ func TestRestoreOwnerBackedUpAtMultipleVersionsReleasesDependentsOnce(t *testing
 	assertNotRestored(t, client, secretV1, testNamespace, "shared")
 }
 
+func TestRestoreOwnerRefOnlyRewrittenToServedBackupVersion(t *testing.T) {
+	capiClusterV1beta3 := capiClusterV1beta2.GroupResource().WithVersion("v1beta3")
+	served := servedResources()
+	delete(served, capiClusterV1beta1.GroupVersion().WithKind("Cluster"))
+	served[capiClusterV1beta3.GroupVersion().WithKind("Cluster")] = servedResource{gvr: capiClusterV1beta3, namespaced: true}
+	h, client := newTestHandler(t, served)
+	restoreFromBackup(t, h, newBackup(
+		testObject{gvr: capiClusterV1beta1, kind: "Cluster", namespace: testNamespace, name: "custom"},
+		testObject{gvr: capiClusterV1beta2, kind: "Cluster", namespace: testNamespace, name: "custom"},
+		testObject{gvr: secretV1, kind: "Secret", namespace: testNamespace, name: "owned-by-cluster",
+			owners: []ownerRef{{apiVersion: "cluster.x-k8s.io/v1beta3", kind: "Cluster", name: "custom"}}},
+	))
+	secret := getObject(t, client, secretV1, testNamespace, "owned-by-cluster")
+	assert.Equal(t, []k8sv1.OwnerReference{{APIVersion: "cluster.x-k8s.io/v1beta2", Kind: "Cluster", Name: "custom", UID: "uid-custom"}}, secret.GetOwnerReferences())
+}
+
 func TestRestoreWarnsAboutDependentsWithMissingOwners(t *testing.T) {
 	hook := logrustest.NewGlobal()
 	defer hook.Reset()

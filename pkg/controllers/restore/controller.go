@@ -666,9 +666,9 @@ func backupVersionsByGroupResource(objFromBackupCR ObjectsFromBackupCR) map[sche
 }
 
 // resolveOwnerGVR maps an ownerRef GVK to its resource. When the owner's group/resource is part of the backup at a
-// different version than the one recorded in the ownerRef, the version from the backup is returned, since that is the
-// version the owner is restored with. If the ownerRef version is not served anymore, the versions of the same group
-// found in the backup are tried instead.
+// different version than the one recorded in the ownerRef, a backed up version that is still served is returned, since
+// that is the version the owner is restored with. If the ownerRef version is not served anymore, the versions of the
+// same group found in the backup are tried instead.
 func (h *handler) resolveOwnerGVR(gvk schema.GroupVersionKind, backupVersions map[schema.GroupResource][]string) (schema.GroupVersionResource, bool, error) {
 	gvr, namespaced, err := h.sharedClientFactory.ResourceForGVK(gvk)
 	if err != nil {
@@ -694,7 +694,14 @@ func (h *handler) resolveOwnerGVR(gvk schema.GroupVersionKind, backupVersions ma
 	if len(versions) == 0 || slices.Contains(versions, gvr.Version) {
 		return gvr, namespaced, nil
 	}
-	return gvr.GroupResource().WithVersion(versions[0]), namespaced, nil
+	// Only switch to a backed up version that is still served, otherwise keep the served version from the ownerRef.
+	for _, version := range versions {
+		candidate, candidateNamespaced, candidateErr := h.sharedClientFactory.ResourceForGVK(gvk.GroupKind().WithVersion(version))
+		if candidateErr == nil && candidate.GroupResource() == gvr.GroupResource() {
+			return candidate, candidateNamespaced, nil
+		}
+	}
+	return gvr, namespaced, nil
 }
 
 func (h *handler) restoreResource(restoreObjInfo objInfo, restoreObjData unstructured.Unstructured, hasStatusSubresource bool) error {
