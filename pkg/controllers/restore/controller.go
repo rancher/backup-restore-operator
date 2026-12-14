@@ -593,14 +593,18 @@ func (h *handler) createFromDependencyGraph(ownerToDependentsList map[string][]r
 			continue
 		}
 		currOwnerKey := ownerKey(curr.GVR.GroupResource(), curr.Namespace, curr.Name)
-		for _, dependent := range ownerToDependentsList[currOwnerKey] {
-			// example, curr = catTemplate, dependent=catTempVer
-			if numOwnerReferences[dependent.ResourceConfigPath] > 0 {
-				numOwnerReferences[dependent.ResourceConfigPath]--
-			}
-			if numOwnerReferences[dependent.ResourceConfigPath] == 0 {
-				logrus.Infof("dependent %v is now ready to create", dependent.Name)
-				toRestore = append(toRestore, dependent)
+		// The same object can be backed up at multiple API versions. Release its dependents only once, otherwise a
+		// dependent with several owners could be released while one of its other owners is still missing.
+		if !createdOwners[currOwnerKey] {
+			for _, dependent := range ownerToDependentsList[currOwnerKey] {
+				// example, curr = catTemplate, dependent=catTempVer
+				if numOwnerReferences[dependent.ResourceConfigPath] > 0 {
+					numOwnerReferences[dependent.ResourceConfigPath]--
+				}
+				if numOwnerReferences[dependent.ResourceConfigPath] == 0 {
+					logrus.Infof("dependent %v is now ready to create", dependent.Name)
+					toRestore = append(toRestore, dependent)
+				}
 			}
 		}
 		created[curr.ResourceConfigPath] = true

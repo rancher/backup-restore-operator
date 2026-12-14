@@ -235,6 +235,20 @@ func TestRestoreNamespacedDependentOfClusterScopedOwner(t *testing.T) {
 	assert.Equal(t, []k8sv1.OwnerReference{{APIVersion: "v1", Kind: "Namespace", Name: testNamespace, UID: types.UID("uid-" + testNamespace)}}, secret.GetOwnerReferences())
 }
 
+func TestRestoreOwnerBackedUpAtMultipleVersionsReleasesDependentsOnce(t *testing.T) {
+	h, client := newTestHandler(t, servedResources())
+	restoreFromBackup(t, h, newBackup(
+		testObject{gvr: capiClusterV1beta1, kind: "Cluster", namespace: testNamespace, name: "custom"},
+		testObject{gvr: capiClusterV1beta2, kind: "Cluster", namespace: testNamespace, name: "custom"},
+		testObject{gvr: secretV1, kind: "Secret", namespace: testNamespace, name: "shared", owners: []ownerRef{
+			{apiVersion: "cluster.x-k8s.io/v1beta2", kind: "Cluster", name: "custom"},
+			{apiVersion: "cluster.x-k8s.io/v1beta2", kind: "Machine", name: "missing-machine"},
+		}},
+	))
+	getObject(t, client, capiClusterV1beta2, testNamespace, "custom")
+	assertNotRestored(t, client, secretV1, testNamespace, "shared")
+}
+
 func TestRestoreWarnsAboutDependentsWithMissingOwners(t *testing.T) {
 	hook := logrustest.NewGlobal()
 	defer hook.Reset()
