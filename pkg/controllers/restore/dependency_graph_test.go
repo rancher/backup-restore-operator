@@ -66,10 +66,55 @@ func servedResources() map[schema.GroupVersionKind]servedResource {
 func newTestHandler(t *testing.T, served map[schema.GroupVersionKind]servedResource) (*handler, *dynamicfake.FakeDynamicClient) {
 	t.Helper()
 	dynamicClient := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-	// The fake tracker does not assign UIDs, but restoring ownerRefs requires the owner's UID.
+	tracker := dynamicClient.Tracker()
+	storageGVR := func(gvr schema.GroupVersionResource) schema.GroupVersionResource {
+		if gvr.Group == capiClusterV1beta2.Group {
+			return gvr.GroupResource().WithVersion(capiClusterV1beta2.Version)
+		}
+		return gvr
+	}
+	dynamicClient.PrependReactor("*", "*", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		gvr := action.GetResource()
+		storage := storageGVR(gvr)
+		if storage == gvr {
+			return false, nil, nil
+		}
+		var obj runtime.Object
+		var err error
+		switch action.GetVerb() {
+		case "get":
+			obj, err = tracker.Get(storage, action.GetNamespace(), action.(k8stesting.GetAction).GetName())
+		case "create", "update":
+			o := action.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured).DeepCopy()
+			o.SetAPIVersion(storage.GroupVersion().String())
+			if action.GetVerb() == "create" {
+				err = tracker.Create(storage, o, action.GetNamespace())
+			} else {
+				err = tracker.Update(storage, o, action.GetNamespace())
+			}
+			obj = o
+		default:
+			return false, nil, nil
+		}
+		if err != nil {
+			return true, nil, err
+		}
+		u := obj.(*unstructured.Unstructured).DeepCopy()
+		u.SetAPIVersion(gvr.GroupVersion().String())
+		return true, u, nil
+	})
 	dynamicClient.PrependReactor("create", "*", func(action k8stesting.Action) (bool, runtime.Object, error) {
 		obj := action.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured)
 		obj.SetUID(types.UID("uid-" + obj.GetName()))
+		obj.SetResourceVersion("1")
+		return false, nil, nil
+	})
+	dynamicClient.PrependReactor("update", "*", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		obj := action.(k8stesting.UpdateAction).GetObject().(*unstructured.Unstructured)
+		existing, err := tracker.Get(storageGVR(action.GetResource()), action.GetNamespace(), obj.GetName())
+		if err == nil {
+			obj.SetUID(existing.(*unstructured.Unstructured).GetUID())
+		}
 		return false, nil, nil
 	})
 	return &handler{
@@ -174,28 +219,28 @@ func capiChain(machineOwnerAPIVersion, bootstrapOwnerAPIVersion string) []testOb
 	}
 }
 
-func assertChainRestored(t *testing.T, client *dynamicfake.FakeDynamicClient) {
+func assertChainRestored(t *testing.T, client *dynamicfake.FakeDynamicClient, capiOwnerAPIVersion string) {
 	t.Helper()
 	getObject(t, client, capiClusterV1beta2, testNamespace, "custom")
 	machine := getObject(t, client, capiMachineV1beta2, testNamespace, "custom-machine")
 	bootstrap := getObject(t, client, rkeBootstrapV1, testNamespace, "custom-bootstrap")
 	secret := getObject(t, client, secretV1, testNamespace, "custom-bootstrap-machine-plan")
 
-	assert.Equal(t, []k8sv1.OwnerReference{{APIVersion: "cluster.x-k8s.io/v1beta2", Kind: "Cluster", Name: "custom", UID: "uid-custom"}}, machine.GetOwnerReferences())
-	assert.Equal(t, []k8sv1.OwnerReference{{APIVersion: "cluster.x-k8s.io/v1beta2", Kind: "Machine", Name: "custom-machine", UID: "uid-custom-machine"}}, bootstrap.GetOwnerReferences())
+	assert.Equal(t, []k8sv1.OwnerReference{{APIVersion: capiOwnerAPIVersion, Kind: "Cluster", Name: "custom", UID: "uid-custom"}}, machine.GetOwnerReferences())
+	assert.Equal(t, []k8sv1.OwnerReference{{APIVersion: capiOwnerAPIVersion, Kind: "Machine", Name: "custom-machine", UID: "uid-custom-machine"}}, bootstrap.GetOwnerReferences())
 	assert.Equal(t, []k8sv1.OwnerReference{{APIVersion: "rke.cattle.io/v1", Kind: "RKEBootstrap", Name: "custom-bootstrap", UID: "uid-custom-bootstrap"}}, secret.GetOwnerReferences())
 }
 
 func TestRestoreOwnerRefVersionMatchesBackup(t *testing.T) {
 	h, client := newTestHandler(t, servedResources())
 	restoreFromBackup(t, h, newBackup(capiChain("cluster.x-k8s.io/v1beta2", "cluster.x-k8s.io/v1beta2")...))
-	assertChainRestored(t, client)
+	assertChainRestored(t, client, "cluster.x-k8s.io/v1beta2")
 }
 
 func TestRestoreOwnerRefVersionDiffersFromBackup(t *testing.T) {
 	h, client := newTestHandler(t, servedResources())
 	restoreFromBackup(t, h, newBackup(capiChain("cluster.x-k8s.io/v1beta1", "cluster.x-k8s.io/v1beta1")...))
-	assertChainRestored(t, client)
+	assertChainRestored(t, client, "cluster.x-k8s.io/v1beta1")
 }
 
 func TestRestoreOwnerRefVersionNotServed(t *testing.T) {
@@ -204,7 +249,7 @@ func TestRestoreOwnerRefVersionNotServed(t *testing.T) {
 	delete(served, capiMachineV1beta1.GroupVersion().WithKind("Machine"))
 	h, client := newTestHandler(t, served)
 	restoreFromBackup(t, h, newBackup(capiChain("cluster.x-k8s.io/v1beta1", "cluster.x-k8s.io/v1beta1")...))
-	assertChainRestored(t, client)
+	assertChainRestored(t, client, "cluster.x-k8s.io/v1beta2")
 }
 
 func TestRestoreMultipleOwnersWithMixedVersions(t *testing.T) {
@@ -220,7 +265,7 @@ func TestRestoreMultipleOwnersWithMixedVersions(t *testing.T) {
 	secret := getObject(t, client, secretV1, testNamespace, "shared")
 	assert.Equal(t, []k8sv1.OwnerReference{
 		{APIVersion: "cluster.x-k8s.io/v1beta2", Kind: "Cluster", Name: "custom", UID: "uid-custom"},
-		{APIVersion: "cluster.x-k8s.io/v1beta2", Kind: "Machine", Name: "custom-machine", UID: "uid-custom-machine"},
+		{APIVersion: "cluster.x-k8s.io/v1beta1", Kind: "Machine", Name: "custom-machine", UID: "uid-custom-machine"},
 	}, secret.GetOwnerReferences())
 }
 
@@ -249,7 +294,7 @@ func TestRestoreOwnerBackedUpAtMultipleVersionsReleasesDependentsOnce(t *testing
 	assertNotRestored(t, client, secretV1, testNamespace, "shared")
 }
 
-func TestRestoreOwnerRefOnlyRewrittenToServedBackupVersion(t *testing.T) {
+func TestRestoreServedOwnerRefVersionIsKept(t *testing.T) {
 	capiClusterV1beta3 := capiClusterV1beta2.GroupResource().WithVersion("v1beta3")
 	served := servedResources()
 	delete(served, capiClusterV1beta1.GroupVersion().WithKind("Cluster"))
@@ -262,7 +307,29 @@ func TestRestoreOwnerRefOnlyRewrittenToServedBackupVersion(t *testing.T) {
 			owners: []ownerRef{{apiVersion: "cluster.x-k8s.io/v1beta3", kind: "Cluster", name: "custom"}}},
 	))
 	secret := getObject(t, client, secretV1, testNamespace, "owned-by-cluster")
+	assert.Equal(t, []k8sv1.OwnerReference{{APIVersion: "cluster.x-k8s.io/v1beta3", Kind: "Cluster", Name: "custom", UID: "uid-custom"}}, secret.GetOwnerReferences())
+}
+
+func TestRestoreUnservedOwnerRefUsesMostPreferredBackupVersion(t *testing.T) {
+	served := servedResources()
+	delete(served, capiClusterV1beta1.GroupVersion().WithKind("Cluster"))
+	capiClusterV1alpha1 := capiClusterV1beta2.GroupResource().WithVersion("v1alpha1")
+	served[capiClusterV1alpha1.GroupVersion().WithKind("Cluster")] = servedResource{gvr: capiClusterV1alpha1, namespaced: true}
+	h, client := newTestHandler(t, served)
+	restoreFromBackup(t, h, newBackup(
+		testObject{gvr: capiClusterV1alpha1, kind: "Cluster", namespace: testNamespace, name: "custom"},
+		testObject{gvr: capiClusterV1beta2, kind: "Cluster", namespace: testNamespace, name: "custom"},
+		testObject{gvr: secretV1, kind: "Secret", namespace: testNamespace, name: "owned-by-cluster",
+			owners: []ownerRef{{apiVersion: "cluster.x-k8s.io/v1beta1", kind: "Cluster", name: "custom"}}},
+	))
+	secret := getObject(t, client, secretV1, testNamespace, "owned-by-cluster")
 	assert.Equal(t, []k8sv1.OwnerReference{{APIVersion: "cluster.x-k8s.io/v1beta2", Kind: "Cluster", Name: "custom", UID: "uid-custom"}}, secret.GetOwnerReferences())
+}
+
+func TestSortKubeVersions(t *testing.T) {
+	versions := []string{"v1beta1", "v1", "v2alpha1", "v1beta2", "v10"}
+	sortKubeVersions(versions)
+	assert.Equal(t, []string{"v10", "v1", "v1beta2", "v1beta1", "v2alpha1"}, versions)
 }
 
 func TestRestoreWarnsAboutDependentsWithMissingOwners(t *testing.T) {

@@ -30,6 +30,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/wait"
+	k8sversion "k8s.io/apimachinery/pkg/version"
 	k8sEncryptionconfig "k8s.io/apiserver/pkg/server/options/encryptionconfig"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
@@ -473,8 +474,8 @@ func (h *handler) generateDependencyGraph(ownerToDependentsList map[string][]res
 				continue
 			}
 
-			// Point the ownerRef at the version the owner is restored with, so that it keeps resolving even if the
-			// version it originally recorded is no longer served. GC ignores the version, so this is safe.
+			// Only differs when the ownerRef version is not served anymore and the owner was resolved through a backed up
+			// version. GC ignores the version, so rewriting it is safe.
 			if ownerGVR.Version != gv.Version {
 				newAPIVersion := ownerGVR.GroupVersion().String()
 				logrus.Infof("Updating ownerRef apiVersion of resource %v of type %v from %v to %v to match the backed up owner",
@@ -660,48 +661,41 @@ func backupVersionsByGroupResource(objFromBackupCR ObjectsFromBackupCR) map[sche
 		}
 	}
 	for gr := range versions {
-		slices.Sort(versions[gr])
+		sortKubeVersions(versions[gr])
 	}
 	return versions
 }
 
-// resolveOwnerGVR maps an ownerRef GVK to its resource. When the owner's group/resource is part of the backup at a
-// different version than the one recorded in the ownerRef, a backed up version that is still served is returned, since
-// that is the version the owner is restored with. If the ownerRef version is not served anymore, the versions of the
-// same group found in the backup are tried instead.
+// resolveOwnerGVR maps an ownerRef GVK to its resource. If the version recorded in the ownerRef is not served anymore,
+// the versions of the same group found in the backup are tried instead, from the most to the least preferred one.
 func (h *handler) resolveOwnerGVR(gvk schema.GroupVersionKind, backupVersions map[schema.GroupResource][]string) (schema.GroupVersionResource, bool, error) {
 	gvr, namespaced, err := h.sharedClientFactory.ResourceForGVK(gvk)
-	if err != nil {
-		var candidates []string
-		for gr, versions := range backupVersions {
-			if gr.Group == gvk.Group {
-				candidates = append(candidates, versions...)
-			}
-		}
-		slices.Sort(candidates)
-		for _, version := range slices.Compact(candidates) {
-			if version == gvk.Version {
-				continue
-			}
-			altGVR, altNamespaced, altErr := h.sharedClientFactory.ResourceForGVK(gvk.GroupKind().WithVersion(version))
-			if altErr == nil && slices.Contains(backupVersions[altGVR.GroupResource()], version) {
-				return altGVR, altNamespaced, nil
-			}
-		}
-		return gvr, namespaced, err
-	}
-	versions := backupVersions[gvr.GroupResource()]
-	if len(versions) == 0 || slices.Contains(versions, gvr.Version) {
+	if err == nil {
 		return gvr, namespaced, nil
 	}
-	// Only switch to a backed up version that is still served, otherwise keep the served version from the ownerRef.
-	for _, version := range versions {
-		candidate, candidateNamespaced, candidateErr := h.sharedClientFactory.ResourceForGVK(gvk.GroupKind().WithVersion(version))
-		if candidateErr == nil && candidate.GroupResource() == gvr.GroupResource() {
-			return candidate, candidateNamespaced, nil
+	var candidates []string
+	for gr, versions := range backupVersions {
+		if gr.Group == gvk.Group {
+			candidates = append(candidates, versions...)
 		}
 	}
-	return gvr, namespaced, nil
+	sortKubeVersions(candidates)
+	for _, candidate := range slices.Compact(candidates) {
+		if candidate == gvk.Version {
+			continue
+		}
+		altGVR, altNamespaced, altErr := h.sharedClientFactory.ResourceForGVK(gvk.GroupKind().WithVersion(candidate))
+		if altErr == nil && slices.Contains(backupVersions[altGVR.GroupResource()], candidate) {
+			return altGVR, altNamespaced, nil
+		}
+	}
+	return gvr, namespaced, err
+}
+
+func sortKubeVersions(versions []string) {
+	slices.SortFunc(versions, func(a, b string) int {
+		return k8sversion.CompareKubeAwareVersionStrings(b, a)
+	})
 }
 
 func (h *handler) restoreResource(restoreObjInfo objInfo, restoreObjData unstructured.Unstructured, hasStatusSubresource bool) error {
