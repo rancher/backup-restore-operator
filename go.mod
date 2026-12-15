@@ -12,7 +12,7 @@ replace (
 require (
 	github.com/minio/minio-go/v7 v7.0.87
 	github.com/rancher/lasso v0.2.9
-	github.com/rancher/wrangler/v3 v3.7.2
+	github.com/rancher/wrangler/v3 v3.7.3
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/sirupsen/logrus v1.10.0
 	github.com/stretchr/testify v1.12.1
