@@ -38,7 +38,7 @@ jobs:
           - .
           - cmd/tool
     steps:
-      - uses: actions/checkout@v7
+      - uses: <% action:actions/checkout@v7 %>
       - name: Check module exists
         id: check
         run: echo "exists=$([ -f '${{ matrix.module }}/go.mod' ] && echo true || echo false)" >> $GITHUB_OUTPUT
@@ -62,7 +62,7 @@ jobs:
       CI: true
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: <% action:actions/checkout@v7 %>
         with:
           fetch-depth: 0
       - uses: rancher/backup-restore-operator/actions/build-deps@<% automationCore %>
@@ -77,11 +77,11 @@ jobs:
           - x64
           - arm64
         K3S_VERSION:
-          - '<% k8sMin|k3s|replaceall:+=- %>'
-          - '<% k8sMax|k3s|replaceall:+=- %>'
+          - '<% k3s:$k8sMin|replaceall:+=- %>'
+          - '<% k3s:$k8sMax|replaceall:+=- %>'
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: <% action:actions/checkout@v7 %>
       - uses: rancher/backup-restore-operator/actions/test-deps@<% automationCore %>
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}

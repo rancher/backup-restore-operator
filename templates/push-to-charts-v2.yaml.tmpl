@@ -50,7 +50,7 @@ jobs:
           expected-major: '<% major %>'
 
       - name: Check out the release tag
-        uses: actions/checkout@v7
+        uses: <% action:actions/checkout@v7 %>
         with:
           ref: refs/tags/${{ steps.release.outputs.tag }}
           path: release
