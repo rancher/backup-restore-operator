@@ -8,9 +8,10 @@ Composite actions and workflow templates for backup-restore-operator. Change the
 automation-core/
 ├── actions/           # Composite actions, called from any branch
 ├── templates/         # Workflow templates, rendered onto each release branch by gero
-├── gero.yaml          # Which templates gero renders, and onto which lines
-└── .github/workflows/ # This branch's own FOSSA scan
+└── gero.yaml          # Which templates gero renders, and onto which lines
 ```
+
+This branch has no workflows of its own: every workflow lives on the release branches, rendered from `templates/`.
 
 ## Two Patterns
 
