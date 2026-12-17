@@ -1,0 +1,47 @@
+name: resolve-chart-release
+description: >-
+  Resolve the BRO release whose charts are pushed, from a workflow_dispatch tag or the
+  release event, and check it is published, has its chart archives, and is of the
+  major the calling branch releases.
+
+inputs:
+  tag:
+    description: >-
+      The release tag. Empty means the tag of the release event that started the run.
+    required: false
+    default: ''
+  expected-major:
+    description: >-
+      The BRO major the calling branch releases, such as 12. A tag of another major is
+      refused. Empty skips the check.
+    required: false
+    default: ''
+  github-token:
+    description: Token that can read the releases of the repository
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  tag:
+    description: The release tag, such as v12.0.0-rc.4
+    value: ${{ steps.resolve.outputs.tag }}
+  version:
+    description: The release version without the leading v, such as 12.0.0-rc.4
+    value: ${{ steps.resolve.outputs.version }}
+  prerelease:
+    description: Whether the version has a prerelease identifier (true/false)
+    value: ${{ steps.resolve.outputs.prerelease }}
+
+runs:
+  using: composite
+  steps:
+    # Every value goes through the environment, never into the script text.
+    - name: Resolve the release
+      id: resolve
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        INPUT_TAG: ${{ inputs.tag }}
+        EVENT_TAG: ${{ github.event.release.tag_name }}
+        EXPECTED_MAJOR: ${{ inputs.expected-major }}
+      run: bash "$GITHUB_ACTION_PATH/resolve-release.sh" "${INPUT_TAG:-$EVENT_TAG}" "$EXPECTED_MAJOR"
