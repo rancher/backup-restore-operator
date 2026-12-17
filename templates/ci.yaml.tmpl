@@ -25,10 +25,10 @@ on:
 
 jobs:
   ci:
-    uses: rancher/backup-restore-operator/.github/workflows/ci.yaml@[[.AutomationCoreRef]]
+    uses: rancher/backup-restore-operator/.github/workflows/ci.yaml@<% automationCore %>
     with:
-      k3s_versions: '[[jsonArray .K3SVersions]]'
-      go_image: '[[goCIImage]]'
+      k3s_versions: '["<% k8sMin|k3s|replaceall:+=- %>", "<% k8sMax|k3s|replaceall:+=- %>"]'
+      go_image: 'go<% goMinor %>'
     permissions:
       contents: read
     secrets: inherit
