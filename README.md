@@ -29,7 +29,7 @@ uses: rancher/backup-restore-operator/actions/check-semver@<commit of automation
 - **The branches:** each line of the project in the central config that is not past its end of life
 - **k3s versions:** the newest stable k3s release of the line's lowest and highest Kubernetes minor
 - **Go:** the toolchain the branch's `go.mod` pins
-- **Action pins:** every `uses:` line, pinned to the newest stable release the template accepts
+- **Action pins:** every action a template writes as `<% action:owner/repo@version %>`, pinned to the newest stable release the version takes
 - **automation-core refs:** the commit of automation-core the render is made from
 
 From a clone of the repository, with the branch to render checked out:
@@ -38,7 +38,11 @@ From a clone of the repository, with the branch to render checked out:
 gero workflows render release/v11.x   # or the line, v2.15; --out <dir> writes elsewhere
 ```
 
-The files are written into the clone; commit them and open a pull request. `gero workflows sync` is the command that opens those pull requests for every branch.
+The files are written into the clone; commit them and open a pull request.
+
+To try a change to `gero.yaml` or a template before it is pushed, commit it on a local branch and render from that branch with `--config-ref <branch>`. The files then pin a commit GitHub does not have, so they are for comparing with the branch, not for committing.
+
+Each rendered workflow starts with a header naming its template: Renovate PRs that update its versions and pins are expected, and its logic and structure are changed in the template. Beside them, `.github/workflows/GERO.md` records what rendered them: the gero, the commit of automation-core, each file's template and hash, and every value resolved. `manifest: false` in `gero.yaml` turns it off. `gero workflows sync` is the command that opens those pull requests for every branch.
 
 ## Common Tasks
 

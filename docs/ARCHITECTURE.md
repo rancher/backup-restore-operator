@@ -79,7 +79,7 @@ This is why `release.yaml` is a rendered template, not a reusable workflow.
 
 CI and head builds were reusable workflows here, called from a rendered stub. They are rendered in full instead:
 
-- **gero pins every `uses:` line.** A reusable workflow's own pins were kept by hand, and the actions it called rolled with `@automation-core`; in a template, gero pins them all, BRO's own at the commit it renders from.
+- **gero pins the actions.** A reusable workflow's own pins were kept by hand, and the actions it called rolled with `@automation-core`; in a template, each action is written through gero's `action` resolver, which pins it, and BRO's own are called at `<% automationCore %>`, the commit gero renders from.
 - **No inputs to thread through.** The stub passed the k3s versions and the Go image as inputs; a template reads them directly.
 - **One level.** The file on the branch is what runs, and its checks are named after its jobs alone.
 
@@ -129,7 +129,7 @@ The release workflow runs the CI jobs through `./.github/workflows/ci.yaml`, the
 | The branches | The project's lines in the central config, less those past their end of life |
 | k3s versions | The line's Kubernetes range in the central config, then the newest stable k3s release of each end |
 | Go | The toolchain the branch's `go.mod` pins |
-| Action pins | The newest stable release of each action that the template's `@vN` accepts |
+| Action pins | The newest stable release of each action a template writes as `<% action:owner/repo@vN %>` that the `vN` accepts |
 | automation-core refs | The commit of automation-core the render is made from |
 
 A value that was kept by hand for each branch fell behind as Renovate and people changed the branch, and the next deploy moved the branch back. A value resolved when rendering does not.
