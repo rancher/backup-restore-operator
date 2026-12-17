@@ -1,6 +1,6 @@
 # automation-core - Backup and Restore Operator
 
-Shared GitHub Actions workflows, composite actions and workflow templates for backup-restore-operator. Change them once here, and every release branch picks the change up.
+Composite actions and workflow templates for backup-restore-operator. Change them once here, and every release branch picks the change up.
 
 ## Structure
 
@@ -9,24 +9,17 @@ automation-core/
 ├── actions/           # Composite actions, called from any branch
 ├── templates/         # Workflow templates, rendered onto each release branch by gero
 ├── gero.yaml          # Which templates gero renders, and onto which lines
-└── .github/workflows/ # Reusable workflows, and this branch's own FOSSA scan
+└── .github/workflows/ # This branch's own FOSSA scan
 ```
 
-## Three Patterns
+## Two Patterns
 
-**1. Composite Actions** - Call from any branch
+**1. Composite Actions** - The steps, called from the rendered workflows
 ```yaml
 uses: rancher/backup-restore-operator/actions/check-semver@<commit of automation-core>
 ```
 
-**2. Reusable Workflows** - For CI and head builds, called from a rendered stub
-```yaml
-uses: rancher/backup-restore-operator/.github/workflows/ci.yaml@<commit of automation-core>
-with:
-  k3s_versions: '["v1.34.13-k3s1", "v1.36.8-k3s1"]'
-```
-
-**3. Rendered Templates** - For the release workflow, which must live on the tagged branch for SLSA attestation, and the stubs that call the reusable workflows
+**2. Rendered Templates** - Every workflow of a release branch, written out in full on the branch: CI, head builds, the release and the FOSSA scan
 
 ## Rendering the Workflows
 
@@ -38,13 +31,13 @@ with:
 - **Action pins:** every `uses:` line, pinned to the newest stable release the template accepts
 - **automation-core refs:** the commit of automation-core the render is made from
 
-From a clone of the repository:
+From a clone of the repository, with the branch to render checked out:
 
 ```sh
-gero workflows render --branch release/v11.x --out /tmp/rendered   # or --line v2.15
+gero workflows render release/v11.x   # or the line, v2.15; --out <dir> writes elsewhere
 ```
 
-Copy the files under `/tmp/rendered` onto the branch and open a pull request. `gero workflows sync` is the command that opens those pull requests for every branch.
+The files are written into the clone; commit them and open a pull request. `gero workflows sync` is the command that opens those pull requests for every branch.
 
 ## Common Tasks
 
@@ -68,10 +61,7 @@ Copy the files under `/tmp/rendered` onto the branch and open a pull request. `g
 - `run-goreleaser` - Execute goreleaser
 - `undraft-release` - Undraft release
 - `build-deps` / `test-deps` - CI dependencies
-- `install-tools` - Install the tools `.bin-deps.yaml` pins
+- `install-tools` - Install helm and yq
+- `sync-bin-deps` - Install the tools `.bin-deps.yaml` pins, at the commit the action is called at
 
-## Available Workflows
-
-- `ci.yaml` - Lint, build, test
-- `head-builds.yaml` - Prerelease images
-- `fossa.yml` - FOSSA scan of this branch
+The workflows each branch gets are listed in [templates/README.md](templates/README.md).

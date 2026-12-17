@@ -1,25 +1,28 @@
 # Workflow Templates
 
-The workflow templates [gero](https://github.com/rancher/orbs-automation) renders onto each release branch, as `../gero.yaml` lists them. Each one is written to `.github/workflows/` under its own name less `.tmpl`.
+The workflow templates [gero](https://github.com/rancher/orbs-automation) renders onto each release branch, as `../gero.yaml` lists them. Each one is written to `.github/workflows/` under its own name less `.tmpl`. Every workflow is written out in full: none calls a reusable workflow on automation-core.
 
 ## Templates
 
 | Template | Renders | Why it is rendered |
 |---|---|---|
-| `ci.yaml.tmpl` | A stub that calls the reusable `ci.yaml` | Its k3s versions and Go image differ between branches |
-| `release.yaml.tmpl` | The release workflow, inline | It signs, attests and reads Vault, so it must live on the tagged branch |
-| `head-builds.yaml.tmpl` | A stub that calls the reusable `head-builds.yaml` | It pins the commit of automation-core it calls |
-| `fossa.yml.tmpl` | The FOSSA scan, inline | It reads Vault |
+| `ci.yaml.tmpl` | Lint, build and integration tests, also run by the release workflow as `./.github/workflows/ci.yaml` | Its k3s versions and Go image differ between branches |
+| `release.yaml.tmpl` | The release workflow | It signs, attests and reads Vault, so it must live on the tagged branch |
+| `head-builds.yaml.tmpl` | Prerelease images of the branch head | It reads Vault, and pins the actions it calls |
+| `fossa.yml.tmpl` | The FOSSA scan | It reads Vault |
 
 ## Syntax
 
 A template is the workflow file as written, with placeholders in `<% %>`:
 
 ```yaml
-    uses: rancher/backup-restore-operator/.github/workflows/ci.yaml@<% automationCore %>
-    with:
-      k3s_versions: '["<% k8sMin|k3s|replaceall:+=- %>", "<% k8sMax|k3s|replaceall:+=- %>"]'
-      go_image: 'go<% goMinor %>'
+      image: ghcr.io/rancher/ci-image/go<% goMinor %>
+...
+        K3S_VERSION:
+          - '<% k8sMin|k3s|replaceall:+=- %>'
+          - '<% k8sMax|k3s|replaceall:+=- %>'
+...
+      - uses: rancher/backup-restore-operator/actions/build-deps@<% automationCore %>
 ```
 
 - A placeholder is a name, then modifiers after a pipe, applied left to right.
@@ -50,12 +53,12 @@ gero writes the newest stable release of it, pinned to its commit:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 ```
 
-This repository's own workflows and actions are pinned with `@<% automationCore %>`, which gero leaves as the commit.
+This repository's own actions are called with `@<% automationCore %>`, which gero writes as the commit. Write `uses:` with no space before the colon: gero does not pin a `uses :` line.
 
 ## Changing a Template
 
 1. Edit the `.tmpl` file.
-2. Render a branch from your clone and check the result: `gero workflows render --branch release/v11.x --out /tmp/rendered`.
+2. Render a branch from your clone and check the result: `gero workflows render release/v11.x --out /tmp/rendered`.
 3. Merge the change to automation-core, then render each branch.
 
 ## Adding a Template

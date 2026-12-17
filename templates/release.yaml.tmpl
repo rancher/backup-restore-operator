@@ -15,11 +15,9 @@ permissions:
   attestations: write
 
 jobs:
+  # The CI workflow of this same commit, rendered beside this one.
   ci:
-    uses: rancher/backup-restore-operator/.github/workflows/ci.yaml@<% automationCore %>
-    with:
-      k3s_versions: '["<% k8sMin|k3s|replaceall:+=- %>", "<% k8sMax|k3s|replaceall:+=- %>"]'
-      go_image: 'go<% goMinor %>'
+    uses: ./.github/workflows/ci.yaml
     permissions:
       contents: read
 

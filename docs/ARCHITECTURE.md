@@ -12,7 +12,7 @@ This document explains the design decisions, constraints, and patterns that shap
 
 ## The Hybrid Approach
 
-We use **three different patterns** depending on the security and functionality requirements:
+We use **two patterns**: composite actions hold the steps, and rendered templates hold every workflow, written out in full on each branch.
 
 ### Pattern 1: Composite Actions
 
@@ -22,6 +22,7 @@ We use **three different patterns** depending on the security and functionality 
 - Encapsulated, focused functionality (check semver, compute tags, run goreleaser)
 - No OIDC context required
 - Can be called from any branch without attestation issues
+- A composite action cannot call a sibling at the commit it was itself called at, so one that calls another does so at `@automation-core`
 
 **How they work:**
 ```yaml
@@ -30,50 +31,26 @@ We use **three different patterns** depending on the security and functionality 
     tag: ${{ github.ref_name }}
 ```
 
-**Examples:** build-deps, test-deps, check-semver, compute-branch-tags, run-goreleaser, undraft-release
+**Examples:** build-deps, test-deps, sync-bin-deps, check-semver, compute-branch-tags, run-goreleaser, undraft-release
 
 **Security:** Safe to call from anywhere - no OIDC binding concerns
 
 ---
 
-### Pattern 2: Reusable Workflows
-
-**What:** Workflows defined in automation-core that can be called via `workflow_call`
-
-**When to use:**
-- Multi-step jobs that don't involve attestation
-- Logic shared across all branches
-- Non-security-sensitive operations
-
-**How they work:**
-```yaml
-jobs:
-  ci:
-    uses: rancher/backup-restore-operator/.github/workflows/ci.yaml@<commit of automation-core>
-    with:
-      k3s_versions: '["v1.34.5-k3s1"]'
-```
-
-**Examples:** ci.yaml (lint, build, test), head-builds.yaml (prerelease images)
-
-**Security:** Safe for non-attestation workflows - OIDC context belongs to caller
-
----
-
-### Pattern 3: Rendered Templates
+### Pattern 2: Rendered Templates
 
 **What:** Workflow templates rendered to release branches with branch-specific values
 
-**When to use:**
-- **REQUIRED**: Workflows that generate SLSA attestations (release.yaml)
-- **OPTIONAL**: Workflows needing per-branch configuration (different K3S versions)
+**When to use:** every workflow of a release branch.
+- **REQUIRED** for workflows that generate SLSA attestations (release.yaml)
+- The rest are rendered too, rather than kept as reusable workflows, below
 
 **How they work:**
 1. Templates in `templates/` with `<% name %>` placeholders, listed in `gero.yaml`
 2. gero takes the branches, and every value that differs between them, from the central config and each branch's `go.mod`
 3. `gero workflows render` writes a branch's files, which reach the branch as a pull request
 
-**Examples:** release.yaml (SLSA required), ci.yaml (branch-specific K3S versions), fossa.yml
+**Examples:** release.yaml (SLSA required), ci.yaml (branch-specific K3S versions and Go image), head-builds.yaml, fossa.yml
 
 **Security:** SLSA attestation workflows MUST execute on the tagged branch for OIDC binding
 
@@ -97,6 +74,16 @@ When a workflow on `main` calls a reusable workflow on `automation-core`:
 **Solution:** For attestation workflows, the workflow file MUST exist on the tagged branch.
 
 This is why `release.yaml` is a rendered template, not a reusable workflow.
+
+### Why Not Reusable Workflows for the Rest?
+
+CI and head builds were reusable workflows here, called from a rendered stub. They are rendered in full instead:
+
+- **gero pins every `uses:` line.** A reusable workflow's own pins were kept by hand, and the actions it called rolled with `@automation-core`; in a template, gero pins them all, BRO's own at the commit it renders from.
+- **No inputs to thread through.** The stub passed the k3s versions and the Go image as inputs; a template reads them directly.
+- **One level.** The file on the branch is what runs, and its checks are named after its jobs alone.
+
+The release workflow runs the CI jobs through `./.github/workflows/ci.yaml`, the rendered copy on the tagged commit, so the jobs are written once.
 
 ---
 
@@ -128,7 +115,6 @@ This is why `release.yaml` is a rendered template, not a reusable workflow.
 ### What CAN Live in automation-core
 
 - Composite actions (no OIDC context)
-- Reusable workflows (non-attestation)
 - Build/test logic
 - Utility functions
 
@@ -150,7 +136,7 @@ A value that was kept by hand for each branch fell behind as Renovate and people
 
 ### Pinned to a Commit
 
-A rendered workflow calls this branch's reusable workflows and actions at the commit it was rendered from, not at `@automation-core`. A change made here still reaches every branch, through the pull request of the next render, and a bad push here reaches none until that is merged. No tags are needed to freeze a branch: it keeps the commit it was given until its next pull request.
+A rendered workflow calls this branch's actions at the commit it was rendered from, not at `@automation-core`. A change made here still reaches every branch, through the pull request of the next render, and a bad push here reaches none until that is merged. No tags are needed to freeze a branch: it keeps the commit it was given until its next pull request.
 
 ---
 
@@ -187,4 +173,4 @@ This architecture balances:
 - **Values that stay current** (resolved for each branch when gero renders)
 - **Safety** (every branch pinned to a commit, changed only by a reviewed pull request)
 
-The hybrid approach (actions + reusable workflows + templates) respects GitHub Actions security boundaries while minimizing duplication across release branches.
+The approach (actions + rendered templates) respects GitHub Actions security boundaries while minimizing duplication across release branches.

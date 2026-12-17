@@ -9,18 +9,16 @@ runs:
       with:
         go-version-file: go.mod
 
-    - name: Checkout bin-deps config to local branch
+    # The config of this action's own commit; a composite action cannot call a
+    # sibling at the commit it was itself called at.
+    - name: Locate .bin-deps.yaml
+      id: bin-deps
       shell: bash
-      run: |
-        git fetch origin automation-core
-        git restore --source origin/automation-core .bin-deps.yaml
+      run: echo "path=$(realpath "$GITHUB_ACTION_PATH/../../.bin-deps.yaml")" >> "$GITHUB_OUTPUT"
 
     - uses: rancherlabs/dep-fetch/actions/sync-deps@c20b0b0e73e0819fd96fab41e1ee8987714dd04b # v0.3.0
-
-    - name: Remove bin-deps config
-      shell: bash
-      run: |
-        rm .bin-deps.yaml
+      with:
+        config: ${{ steps.bin-deps.outputs.path }}
 
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
