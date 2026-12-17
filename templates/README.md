@@ -1,6 +1,6 @@
 # Workflow Templates
 
-The workflow templates [gero](https://github.com/rancher/orbs-automation) renders onto each release branch, as `../gero.yaml` lists them. Each one is written to `.github/workflows/` under its own name less `.tmpl`. Every workflow is written out in full: none calls a reusable workflow on automation-core.
+The workflow templates [gero](https://github.com/rancher/orbs-automation) renders onto each release branch, as `../gero.yaml` lists them. Each one is written to `.github/workflows/` under its own name less `.tmpl`, unless its entry gives a `path`. Every workflow is written out in full: none calls a reusable workflow on automation-core.
 
 ## Templates
 
@@ -10,6 +10,8 @@ The workflow templates [gero](https://github.com/rancher/orbs-automation) render
 | `release.yaml.tmpl` | The release workflow | It signs, attests and reads Vault, so it must live on the tagged branch |
 | `head-builds.yaml.tmpl` | Prerelease images of the branch head | It reads Vault, and pins the actions it calls |
 | `fossa.yml.tmpl` | The FOSSA scan | It reads Vault |
+| `push-to-charts-v1.yaml.tmpl` | The charts push to rancher/charts, for lines up to v2.15, at `push-to-charts.yaml` | Its rancher/charts branch and major differ between branches |
+| `push-to-charts-v2.yaml.tmpl` | The charts staging in rancher/charts, for lines from v2.16, at `push-to-charts.yaml` | Its major differs between branches |
 
 ## Syntax
 
@@ -36,6 +38,7 @@ The names these templates read:
 | `automationCore` | The commit of automation-core the render is made from |
 | `k8sMin`, `k8sMax` | The line's Kubernetes range, such as `1.34` |
 | `goMinor` | The minor of the Go toolchain the branch's `go.mod` pins, such as `1.27` |
+| `line`, `major`, `branch` | The branch's Rancher line, such as `v2.15`, the major of BRO it releases, such as `11`, and the branch |
 
 `k3s` turns a Kubernetes minor into the newest stable k3s release of it, such as `v1.34.13+k3s1`, and `replaceall:+=-` writes it as the k3s image is tagged, `v1.34.13-k3s1`. gero's documentation lists every name a template may read.
 

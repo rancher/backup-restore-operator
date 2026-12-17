@@ -31,7 +31,7 @@ We use **two patterns**: composite actions hold the steps, and rendered template
     tag: ${{ github.ref_name }}
 ```
 
-**Examples:** build-deps, test-deps, sync-bin-deps, check-semver, compute-branch-tags, run-goreleaser, undraft-release
+**Examples:** build-deps, test-deps, sync-bin-deps, check-semver, compute-branch-tags, run-goreleaser, undraft-release, resolve-chart-release, push-to-charts-v1, stage-charts-v2
 
 **Security:** Safe to call from anywhere - no OIDC binding concerns
 
@@ -50,7 +50,7 @@ We use **two patterns**: composite actions hold the steps, and rendered template
 2. gero takes the branches, and every value that differs between them, from the central config and each branch's `go.mod`
 3. `gero workflows render` writes a branch's files, which reach the branch as a pull request
 
-**Examples:** release.yaml (SLSA required), ci.yaml (branch-specific K3S versions and Go image), head-builds.yaml, fossa.yml
+**Examples:** release.yaml (SLSA required), ci.yaml (branch-specific K3S versions and Go image), head-builds.yaml, push-to-charts.yaml, fossa.yml
 
 **Security:** SLSA attestation workflows MUST execute on the tagged branch for OIDC binding
 

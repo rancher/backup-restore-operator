@@ -19,7 +19,7 @@ automation-core/
 uses: rancher/backup-restore-operator/actions/check-semver@<commit of automation-core>
 ```
 
-**2. Rendered Templates** - Every workflow of a release branch, written out in full on the branch: CI, head builds, the release and the FOSSA scan
+**2. Rendered Templates** - Every workflow of a release branch, written out in full on the branch: CI, head builds, the release, the charts push and the FOSSA scan
 
 ## Rendering the Workflows
 
@@ -63,5 +63,9 @@ The files are written into the clone; commit them and open a pull request. `gero
 - `build-deps` / `test-deps` - CI dependencies
 - `install-tools` - Install helm and yq
 - `sync-bin-deps` - Install the tools `.bin-deps.yaml` pins, at the commit the action is called at
+- `resolve-chart-release` - Resolve and check the release whose charts are pushed
+- `charts-app-token` - Mint a token for rancher/charts
+- `push-to-charts-v1` - Open the rancher/charts pull request of a release (charts v1)
+- `stage-charts-v2` - Stage the charts of a release in rancher/charts (charts v2)
 
 The workflows each branch gets are listed in [templates/README.md](templates/README.md).
