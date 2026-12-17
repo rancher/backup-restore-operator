@@ -16,9 +16,10 @@ permissions:
 
 jobs:
   ci:
-    uses: rancher/backup-restore-operator/.github/workflows/ci.yaml@[[.AutomationCoreRef]]
+    uses: rancher/backup-restore-operator/.github/workflows/ci.yaml@<% automationCore %>
     with:
-      k3s_versions: '[[jsonArray .K3SVersions]]'
+      k3s_versions: '["<% k8sMin|k3s|replaceall:+=- %>", "<% k8sMax|k3s|replaceall:+=- %>"]'
+      go_image: 'go<% goMinor %>'
     permissions:
       contents: read
 
@@ -26,14 +27,14 @@ jobs:
     needs: [ci]
     runs-on: ubuntu-latest
     steps:
-      - uses: rancher/backup-restore-operator/actions/run-goreleaser@[[.AutomationCoreRef]]
+      - uses: rancher/backup-restore-operator/actions/run-goreleaser@<% automationCore %>
         id: goreleaser
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       # SLSA attestation stays on release branch (OIDC binding requirement)
       - name: Attest build provenance
-        uses: [[actionRef "actions/attest"]]
+        uses: actions/attest@v4
         with:
           subject-path: dist/backup-restore-operator_*, build/artifacts/*.tgz
 
@@ -46,11 +47,11 @@ jobs:
     runs-on: runs-on,image=ubuntu22-full-x64,runner=4cpu-linux-x64,run-id=${{ github.run_id }}
     steps:
       - name: Checkout repository
-        uses: [[actionRef "actions/checkout"]]
+        uses: actions/checkout@v7
 
       # Vault secrets read on release branch
       - name: "Read vault secrets"
-        uses: [[actionRef "rancher-eio/read-vault-secrets"]]
+        uses: rancher-eio/read-vault-secrets@v3
         with:
           secrets: |
             secret/data/github/repo/${{ github.repository }}/dockerhub/rancher/credentials username | DOCKER_USERNAME ;
@@ -61,7 +62,7 @@ jobs:
 
       # This encapsulates: login, qemu, build/push
       - name: Build and push BRO image (dockerhub and prime stg)
-        uses: [[actionRef "rancher/ecm-distro-tools/actions/publish-image"]]
+        uses: rancher/ecm-distro-tools/actions/publish-image@v0
         with:
           image: "backup-restore-operator"
           tag: ${{ github.ref_name }}
@@ -75,14 +76,14 @@ jobs:
           prime-username: ${{ env.PRIME_STG_REGISTRY_USERNAME }}
           prime-password: ${{ env.PRIME_STG_REGISTRY_PASSWORD }}
 
-      - uses: rancher/backup-restore-operator/actions/check-semver@[[.AutomationCoreRef]]
+      - uses: rancher/backup-restore-operator/actions/check-semver@<% automationCore %>
         id: semver_check
         with:
           tag: ${{ github.ref_name }}
 
       - name: "Read vault secrets"
         if: ${{ steps.semver_check.outputs.HAS_PRERELEASE == 'false' }}
-        uses: [[actionRef "rancher-eio/read-vault-secrets"]]
+        uses: rancher-eio/read-vault-secrets@v3
         with:
           secrets: |
             secret/data/github/repo/${{ github.repository }}/rancher-prime-registry/credentials registry | PRIME_REGISTRY ;
@@ -91,7 +92,7 @@ jobs:
 
       - name: Build and push BRO image (prime prod)
         if: ${{ steps.semver_check.outputs.HAS_PRERELEASE == 'false' }}
-        uses: [[actionRef "rancher/ecm-distro-tools/actions/publish-image"]]
+        uses: rancher/ecm-distro-tools/actions/publish-image@v0
         with:
           image: "backup-restore-operator"
           tag: ${{ github.ref_name }}
@@ -109,6 +110,6 @@ jobs:
       contents: write
     name: Un-draft release
     steps:
-      - uses: rancher/backup-restore-operator/actions/undraft-release@[[.AutomationCoreRef]]
+      - uses: rancher/backup-restore-operator/actions/undraft-release@<% automationCore %>
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
