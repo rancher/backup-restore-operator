@@ -1,50 +1,64 @@
 # Workflow Templates
 
-This directory contains workflow templates that are deployed to release branches via the `deploy-workflows.yml` workflow.
+The workflow templates [gero](https://github.com/rancher/orbs-automation) renders onto each release branch, as `../gero.yaml` lists them. Each one is written to `.github/workflows/` under its own name less `.tmpl`.
 
 ## Templates
 
-### `ci.yaml.tmpl`
-CI workflow for PR and push validation.
+| Template | Renders | Why it is rendered |
+|---|---|---|
+| `ci.yaml.tmpl` | A stub that calls the reusable `ci.yaml` | Its k3s versions and Go image differ between branches |
+| `release.yaml.tmpl` | The release workflow, inline | It signs, attests and reads Vault, so it must live on the tagged branch |
+| `head-builds.yaml.tmpl` | A stub that calls the reusable `head-builds.yaml` | It pins the commit of automation-core it calls |
+| `fossa.yml.tmpl` | The FOSSA scan, inline | It reads Vault |
 
-**Placeholders:**
-- `{{K3S_VERSIONS}}` - JSON array of K3S versions for integration tests
-- `{{AUTOMATION_CORE_REF}}` - Automation-core ref (e.g., `@automation-core` or `@v1`)
+## Syntax
 
-### `release.yaml.tmpl`
-Release workflow triggered on tag push.
+A template is the workflow file as written, with placeholders in `<% %>`:
 
-**Placeholders:**
-- `{{K3S_VERSIONS}}` - JSON array of K3S versions for integration tests
-- `{{AUTOMATION_CORE_REF}}` - Automation-core ref (e.g., `@automation-core` or `@v1`)
+```yaml
+    uses: rancher/backup-restore-operator/.github/workflows/ci.yaml@<% automationCore %>
+    with:
+      k3s_versions: '["<% k8sMin|k3s|replaceall:+=- %>", "<% k8sMax|k3s|replaceall:+=- %>"]'
+      go_image: 'go<% goMinor %>'
+```
 
-### `head-builds.yaml.tmpl`
-Head builds workflow for branch prerelease images.
+- A placeholder is a name, then modifiers after a pipe, applied left to right.
+- There are no conditions or loops: a template differs between branches only through the names it reads.
+- `<%%` is a literal `<%`.
 
-**Placeholders:**
-- `{{AUTOMATION_CORE_REF}}` - Automation-core ref (e.g., `@automation-core` or `@v1`)
+The names these templates read:
 
-## Updating Templates
+| Name | Value |
+|---|---|
+| `automationCore` | The commit of automation-core the render is made from |
+| `k8sMin`, `k8sMax` | The line's Kubernetes range, such as `1.34` |
+| `goMinor` | The minor of the Go toolchain the branch's `go.mod` pins, such as `1.27` |
 
-When updating templates:
+`k3s` turns a Kubernetes minor into the newest stable k3s release of it, such as `v1.34.13+k3s1`, and `replaceall:+=-` writes it as the k3s image is tagged, `v1.34.13-k3s1`. gero's documentation lists every name a template may read.
 
-1. Make changes to the `.tmpl` files in this directory
-2. Test by deploying to a test branch first
-3. Once validated, deploy to production branches (main, release/v2.x, etc.)
-4. Document significant changes in the automation-core CHANGELOG
+## Action Pins
 
-## Template Syntax
+Write an action with the version it accepts:
 
-Templates use simple `sed` replacement:
-- Use `{{PLACEHOLDER}}` for values that will be replaced
-- Placeholders are case-sensitive
-- No complex logic - keep templates simple
+```yaml
+        uses: actions/checkout@v7
+```
 
-## Adding New Templates
+gero writes the newest stable release of it, pinned to its commit:
 
-To add a new workflow template:
+```yaml
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+```
 
-1. Create `new-workflow.yaml.tmpl` in this directory
-2. Add placeholders as needed
-3. Update `deploy-workflows.yml` to process the new template
-4. Update the main README.md documentation
+This repository's own workflows and actions are pinned with `@<% automationCore %>`, which gero leaves as the commit.
+
+## Changing a Template
+
+1. Edit the `.tmpl` file.
+2. Render a branch from your clone and check the result: `gero workflows render --branch release/v11.x --out /tmp/rendered`.
+3. Merge the change to automation-core, then render each branch.
+
+## Adding a Template
+
+1. Add `new-workflow.yaml.tmpl` to this directory.
+2. Add `- {template: templates/new-workflow.yaml.tmpl}` to `../gero.yaml`, with `lines: {since: ..., until: ...}` if only some lines get it, and `path:` if it is written somewhere other than `.github/workflows/new-workflow.yaml`.
