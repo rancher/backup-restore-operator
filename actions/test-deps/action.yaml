@@ -14,7 +14,26 @@ runs:
       with:
         go-version-file: go.mod
 
+    # The tools the branch declares in its own .bin-deps.yaml.
     - uses: rancherlabs/dep-fetch/actions/sync-deps@8a6149811cd65a1a26cf738e1de1223a454020ab # v0.3.1
+
+    # The tools automation-core declares, such as k3d and kubectl for setup-cluster: a
+    # release branch's .bin-deps.yaml lists only what its own Makefile needs. dep-fetch
+    # reads its config and writes its bin dir and receipts relative to the directory it
+    # runs in, and cannot reach a path outside it, so the config is copied into a
+    # directory of its own and the sync runs there.
+    - name: Stage automation-core tool config
+      id: core-deps
+      shell: bash
+      run: |
+        dir="${RUNNER_TEMP}/automation-core-deps"
+        mkdir -p "${dir}"
+        cp "${GITHUB_ACTION_PATH}/../../.bin-deps.yaml" "${dir}/.bin-deps.yaml"
+        echo "dir=${dir}" >> "${GITHUB_OUTPUT}"
+
+    - uses: rancherlabs/dep-fetch/actions/sync-deps@8a6149811cd65a1a26cf738e1de1223a454020ab # v0.3.1
+      with:
+        working-directory: ${{ steps.core-deps.outputs.dir }}
 
     - uses: rancher/backup-restore-operator/actions/install-tools@automation-core
 
