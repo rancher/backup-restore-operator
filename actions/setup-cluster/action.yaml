@@ -1,5 +1,7 @@
 name: setup-cluster
-description: Install k3d and kubectl, then create the k3d cluster the integration tests run against
+description: Create the k3d cluster the integration tests run against
+
+# k3d and kubectl must already be on PATH: test-deps installs them.
 
 inputs:
   k3s-version:
@@ -22,12 +24,17 @@ outputs:
 runs:
   using: composite
   steps:
-    # The tools come from automation-core's own .bin-deps.yaml, not the branch's: a release
-    # branch lists only what its Makefile needs, and k3d and kubectl are only used here.
-    - uses: rancherlabs/dep-fetch/actions/sync-deps@8a6149811cd65a1a26cf738e1de1223a454020ab # v0.3.1
-      with:
-        config: ${{ github.action_path }}/../../.bin-deps.yaml
-        bin-dir: ${{ runner.temp }}/setup-cluster-bin
+    - name: Check tools
+      shell: bash
+      run: |
+        missing=0
+        for tool in k3d kubectl; do
+          if ! command -v "${tool}" >/dev/null 2>&1; then
+            echo "::error::${tool} is not on PATH; install it before setup-cluster runs, such as with test-deps"
+            missing=1
+          fi
+        done
+        exit "${missing}"
 
     - name: Create cluster
       shell: bash
@@ -35,4 +42,4 @@ runs:
         CLUSTER_NAME: ${{ inputs.cluster-name }}
         K3S_VERSION: ${{ inputs.k3s-version }}
         KUBECONFIG_OUT: ${{ inputs.kubeconfig }}
-      run: ${{ github.action_path }}/setup-cluster.sh
+      run: '"${GITHUB_ACTION_PATH}/setup-cluster.sh"'
