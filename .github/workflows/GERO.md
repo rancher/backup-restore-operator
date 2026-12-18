@@ -5,28 +5,28 @@
 
 | | |
 |---|---|
-| gero | v0.0.12-rc.4 |
+| gero | v0.0.12 |
 | Project | backup-restore-operator (rancher/backup-restore-operator) |
 | Line | v2.15 |
 | Branch | release/v11.x |
-| Templates | gero.yaml of origin/autocore/charts-ship-workflows at `2d57944166133e3290da1b8278d80ed73cb348e9` |
-| Central config | bundle v0.0.12-rc.4, built into gero |
+| Templates | gero.yaml of automation-core at `ea99a843da2d4225f96c2de4609c47fb9eb3e55f` |
+| Central config | bundle v0.0.12, built into gero |
 
 ## Files
 
 | File | Template | Template blob | SHA-256 |
 |---|---|---|---|
-| `.github/workflows/ci.yaml` | `templates/ci.yaml.tmpl` | `2f42f1ed40920d540e5491c685b0db82df900212` | `83f5a35a50bf6b843e41cc61ae6c5328178db19ef850df6c18b040edbf35d3d9` |
-| `.github/workflows/release.yaml` | `templates/release.yaml.tmpl` | `10f47c234a8078895f44d1a643afd2615f0d8d0b` | `f07253b6e742115feab3e484c752cedd220e59dfcef55c57cccb8c7f6939d1a4` |
+| `.github/workflows/ci.yaml` | `templates/ci.yaml.tmpl` | `f53ca08239ffe14e79ff5381acbdf6ffcf89976f` | `313924511615729409a71198e4600f3ceacc4492455d1f5b892e21d2aea26d19` |
+| `.github/workflows/release.yaml` | `templates/release.yaml.tmpl` | `10f47c234a8078895f44d1a643afd2615f0d8d0b` | `26e65cbea2cac0b0e71c97a7775ba28266841f46def9f7d8ee11831ed1361ae1` |
 | `.github/workflows/head-builds.yaml` | `templates/head-builds.yaml.tmpl` | `094fb1fc9aa5360cb4f1dd88a692abded4c0f009` | `cd5581a25ef4333c61720f4d1296b3b66f75fda25eb93304ee913cba045847a4` |
 | `.github/workflows/fossa.yml` | `templates/fossa.yml.tmpl` | `fece7ace95f641f31679b948389cd0b57d64ebda` | `bf1078b8a6db3e2ff3579818c500d2bd19a3fa0ad4e620320f0e5b5bc51217ab` |
-| `.github/workflows/push-to-charts.yaml` | `templates/push-to-charts-v1.yaml.tmpl` | `a1e7ac6c679ffc17bd52ac93f728501dfc975b6c` | `1b9e049215018af72a0b78612977c70094ea5c86c2905c797851278d1445b405` |
+| `.github/workflows/push-to-charts.yaml` | `templates/push-to-charts-v1.yaml.tmpl` | `a1e7ac6c679ffc17bd52ac93f728501dfc975b6c` | `2dd138309d02d513d060596b724d8e95ef14c4d35f4fa0ef3a314b7e57c9df3d` |
 
 ## Values
 
 | Name | Value |
 |---|---|
-| `automationCore` | `automation-core` |
+| `automationCore` | `ea99a843da2d4225f96c2de4609c47fb9eb3e55f` |
 | `branch` | `release/v11.x` |
 | `goMinor` | `1.27` |
 | `k8sMax` | `1.36` |
