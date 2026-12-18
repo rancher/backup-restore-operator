@@ -30,7 +30,7 @@ jobs:
     needs: [ci]
     runs-on: ubuntu-latest
     steps:
-      - uses: rancher/backup-restore-operator/actions/run-goreleaser@automation-core
+      - uses: rancher/backup-restore-operator/actions/run-goreleaser@bc64a6dc4647826887be011749a4a0e1aeed41fe
         id: goreleaser
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -114,6 +114,6 @@ jobs:
       contents: write
     name: Un-draft release
     steps:
-      - uses: rancher/backup-restore-operator/actions/undraft-release@automation-core
+      - uses: rancher/backup-restore-operator/actions/undraft-release@bc64a6dc4647826887be011749a4a0e1aeed41fe
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}

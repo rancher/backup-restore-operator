@@ -70,7 +70,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: rancher/backup-restore-operator/actions/build-deps@automation-core
+      - uses: rancher/backup-restore-operator/actions/build-deps@bc64a6dc4647826887be011749a4a0e1aeed41fe
       - name: CI
         run: make ci
   test:
@@ -87,17 +87,24 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: rancher/backup-restore-operator/actions/test-deps@automation-core
+      - uses: rancher/backup-restore-operator/actions/test-deps@bc64a6dc4647826887be011749a4a0e1aeed41fe
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Setup helm charts
         run: ./scripts/package-helm
       - name: Debug
         run: ls -R ./build/artifacts
-      - name: Setup test environment
+      - name: Setup cluster
+        uses: rancher/backup-restore-operator/actions/setup-cluster@bc64a6dc4647826887be011749a4a0e1aeed41fe
+        with:
+          k3s-version: ${{ matrix.K3S_VERSION }}
+          kubeconfig: ${{ github.workspace }}/kubeconfig.yaml
+      - name: Install CRD chart
         run: |
-          CLUSTER_NAME=backup-restore K3S_VERSION=${{ matrix.K3S_VERSION }} ./scripts/testenv
-          k3d kubeconfig get backup-restore > kubeconfig.yaml
+          source ./scripts/version
+          helm install rancher-backup-crd ./build/artifacts/rancher-backup-crd-$HELM_CHART_VERSION.tgz -n cattle-resources-system --create-namespace --wait
+        env:
+          KUBECONFIG: ${{ github.workspace }}/kubeconfig.yaml
       - name: Debug kubeconfig
         run: cat kubeconfig.yaml
       - name: Run e2e tests

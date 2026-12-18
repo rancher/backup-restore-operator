@@ -49,7 +49,7 @@ jobs:
     steps:
       - name: Resolve the release
         id: release
-        uses: rancher/backup-restore-operator/actions/resolve-chart-release@automation-core
+        uses: rancher/backup-restore-operator/actions/resolve-chart-release@bc64a6dc4647826887be011749a4a0e1aeed41fe
         with:
           tag: ${{ inputs.tag }}
           expected-major: '12'
@@ -62,7 +62,7 @@ jobs:
           persist-credentials: false
 
       - name: Stage the charts and notify rancher/charts
-        uses: rancher/backup-restore-operator/actions/stage-charts-v2@automation-core
+        uses: rancher/backup-restore-operator/actions/stage-charts-v2@bc64a6dc4647826887be011749a4a0e1aeed41fe
         with:
           tag: ${{ steps.release.outputs.tag }}
           source-dir: release
