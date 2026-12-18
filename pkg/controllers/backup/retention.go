@@ -14,6 +14,7 @@ import (
 	"github.com/minio/minio-go/v7/pkg/s3utils"
 	v1 "github.com/rancher/backup-restore-operator/pkg/apis/resources.cattle.io/v1"
 	"github.com/rancher/backup-restore-operator/pkg/objectstore"
+	"github.com/robfig/cron/v3"
 	"github.com/sirupsen/logrus"
 )
 
@@ -43,6 +44,19 @@ func (h *handler) deleteBackupsFollowingRetentionPolicy(backup *v1.Backup) error
 		return h.deleteS3Backups(backup, backup.Spec.StorageLocation.S3, s3Client, retentionCount, backup.Spec.EncryptionConfigSecretName != "")
 	}
 	return nil
+}
+
+// pruneAndSchedule applies the retention policy and returns the schedule of the
+// next snapshot. Pruning is best effort: the snapshot it follows has already
+// been written, so a failed deletion must not fail the reconcile. Returning an
+// error here skips the status update below it, which leaves NextSnapshotAt
+// unchanged, so the backup stays due and the controller writes another
+// snapshot and retries the same deletion on every pass.
+func (h *handler) pruneAndSchedule(backup *v1.Backup) (cron.Schedule, error) {
+	if err := h.deleteBackupsFollowingRetentionPolicy(backup); err != nil {
+		logrus.Warnf("Failed to apply the retention policy of backup %v, old backups were not removed: %v", backup.Name, err)
+	}
+	return cron.ParseStandard(backup.Spec.Schedule)
 }
 
 func (h *handler) deleteBackupsFromMountPath(retentionCount int, backupLocation, name string, encrypted bool) error {
