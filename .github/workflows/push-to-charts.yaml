@@ -46,19 +46,19 @@ jobs:
     steps:
       - name: Resolve the release
         id: release
-        uses: rancher/backup-restore-operator/actions/resolve-chart-release@automation-core
+        uses: rancher/backup-restore-operator/actions/resolve-chart-release@ea99a843da2d4225f96c2de4609c47fb9eb3e55f # tracking automation-core
         with:
           tag: ${{ inputs.tag }}
           expected-major: '11'
 
       - name: Generate a token for rancher/charts
         id: token
-        uses: rancher/backup-restore-operator/actions/charts-app-token@automation-core
+        uses: rancher/backup-restore-operator/actions/charts-app-token@ea99a843da2d4225f96c2de4609c47fb9eb3e55f # tracking automation-core
         with:
           repositories: charts
 
       - name: Push the chart update to rancher/charts
-        uses: rancher/backup-restore-operator/actions/push-to-charts-v1@automation-core
+        uses: rancher/backup-restore-operator/actions/push-to-charts-v1@ea99a843da2d4225f96c2de4609c47fb9eb3e55f # tracking automation-core
         with:
           tag: ${{ steps.release.outputs.tag }}
           charts-branch: dev-v2.15
