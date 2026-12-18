@@ -31,7 +31,7 @@ We use **two patterns**: composite actions hold the steps, and rendered template
     tag: ${{ github.ref_name }}
 ```
 
-**Examples:** build-deps, test-deps, sync-bin-deps, check-semver, compute-branch-tags, run-goreleaser, undraft-release, resolve-chart-release, push-to-charts-v1, stage-charts-v2
+**Examples:** build-deps, test-deps, check-semver, compute-branch-tags, run-goreleaser, undraft-release, resolve-chart-release, push-to-charts-v1, stage-charts-v2
 
 **Security:** Safe to call from anywhere - no OIDC binding concerns
 

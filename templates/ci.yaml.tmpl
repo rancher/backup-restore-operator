@@ -43,7 +43,7 @@ jobs:
         id: check
         run: echo "exists=$([ -f '${{ matrix.module }}/go.mod' ] && echo true || echo false)" >> $GITHUB_OUTPUT
 
-      - uses: rancher/backup-restore-operator/actions/sync-bin-deps@<% automationCore %>
+      - uses: <% action:rancherlabs/dep-fetch/actions/sync-deps@v0.3.1 %>
         if: steps.check.outputs.exists == 'true'
 
       - name: golangci-lint (${{ matrix.module }})

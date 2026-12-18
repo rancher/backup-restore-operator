@@ -67,7 +67,6 @@ Each rendered workflow starts with a header naming its template: Renovate PRs th
 - `undraft-release` - Undraft release
 - `build-deps` / `test-deps` - CI dependencies
 - `install-tools` - Install helm and yq
-- `sync-bin-deps` - Install the tools `.bin-deps.yaml` pins, at the commit the action is called at
 - `resolve-chart-release` - Resolve and check the release whose charts are pushed
 - `charts-app-token` - Mint a token for rancher/charts
 - `push-to-charts-v1` - Open the rancher/charts pull request of a release (charts v1)

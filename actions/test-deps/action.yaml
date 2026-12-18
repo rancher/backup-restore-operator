@@ -14,16 +14,7 @@ runs:
       with:
         go-version-file: go.mod
 
-    # The config of this action's own commit; a composite action cannot call a
-    # sibling at the commit it was itself called at.
-    - name: Locate .bin-deps.yaml
-      id: bin-deps
-      shell: bash
-      run: echo "path=$(realpath "$GITHUB_ACTION_PATH/../../.bin-deps.yaml")" >> "$GITHUB_OUTPUT"
-
-    - uses: rancherlabs/dep-fetch/actions/sync-deps@c20b0b0e73e0819fd96fab41e1ee8987714dd04b # v0.3.0
-      with:
-        config: ${{ steps.bin-deps.outputs.path }}
+    - uses: rancherlabs/dep-fetch/actions/sync-deps@8a6149811cd65a1a26cf738e1de1223a454020ab # v0.3.1
 
     - uses: rancher/backup-restore-operator/actions/install-tools@automation-core
 
