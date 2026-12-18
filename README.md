@@ -64,6 +64,7 @@ Each rendered workflow starts with a header naming its template: Renovate PRs th
 - `run-goreleaser` - Execute goreleaser
 - `undraft-release` - Undraft release
 - `build-deps` / `test-deps` - CI dependencies
+- `setup-cluster` - Install k3d and kubectl and create the integration test cluster
 - `install-tools` - Install helm and yq
 - `resolve-chart-release` - Resolve and check the release whose charts are pushed
 - `charts-app-token` - Mint a token for rancher/charts
