@@ -1,0 +1,34 @@
+name: stage-charts-v2
+description: >-
+  Charts v2 (Rancher 2.16 and newer): prepare the rancher-backup and
+  rancher-backup-crd charts of a release checkout, stage them as OCI artifacts with
+  the ship-family-staged action of rancher/charts, and start their release in
+  rancher/charts. The job needs `id-token: write` for Vault.
+
+inputs:
+  tag:
+    description: The BRO release tag, such as v12.0.0-rc.4. Resolve it with resolve-chart-release first.
+    required: true
+  source-dir:
+    description: A checkout of the release tag, whose charts/ directory holds the charts
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare the charts
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        SOURCE_DIR: ${{ inputs.source-dir }}
+      run: bash "$GITHUB_ACTION_PATH/prepare-charts.sh" "$TAG" "$SOURCE_DIR" "$RUNNER_TEMP/charts"
+
+    # Pinned to a branch of rancher/charts that holds only the shared actions, so
+    # it moves only when they change.
+    - name: Stage the charts and notify rancher/charts
+      uses: rancher/charts/.github/actions/ship-family-staged@chart-owners # chart-owners
+      with:
+        family: rancher-backup
+        chart-dirs: |
+          ${{ runner.temp }}/charts/rancher-backup
+          ${{ runner.temp }}/charts/rancher-backup-crd

@@ -22,13 +22,81 @@ on:
       - '.gitignore'
       - 'CODEOWNERS'
       - 'LICENSE'
+  # The release workflow runs this before it publishes, as ./.github/workflows/ci.yaml:
+  # the copy on the tagged commit.
+  workflow_call:
 
 jobs:
-  ci:
-    uses: rancher/backup-restore-operator/.github/workflows/ci.yaml@<% automationCore %>
-    with:
-      k3s_versions: '["<% k8sMin|k3s|replaceall:+=- %>", "<% k8sMax|k3s|replaceall:+=- %>"]'
-      go_image: 'go<% goMinor %>'
-    permissions:
-      contents: read
-    secrets: inherit
+  golangci:
+    name: lint (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/rancher/ci-image/go<% goMinor %>
+    strategy:
+      matrix:
+        module:
+          - .
+          - cmd/tool
+    steps:
+      - uses: <% action:actions/checkout@v7 %>
+      - name: Check module exists
+        id: check
+        run: echo "exists=$([ -f '${{ matrix.module }}/go.mod' ] && echo true || echo false)" >> $GITHUB_OUTPUT
+
+      - uses: <% action:rancherlabs/dep-fetch/actions/sync-deps@v0.3.1 %>
+        if: steps.check.outputs.exists == 'true'
+
+      - name: golangci-lint (${{ matrix.module }})
+        if: steps.check.outputs.exists == 'true'
+        run: golangci-lint run ./...
+        working-directory: ${{ matrix.module }}
+  build:
+    name: CI Build
+    strategy:
+      matrix:
+        arch:
+          - x64
+          - arm64
+    runs-on: runs-on,image=ubuntu22-full-${{ matrix.arch }},runner=4cpu-linux-${{ matrix.arch }},run-id=${{ github.run_id }}
+    env:
+      CI: true
+    steps:
+      - name: Checkout repository
+        uses: <% action:actions/checkout@v7 %>
+        with:
+          fetch-depth: 0
+      - uses: rancher/backup-restore-operator/actions/build-deps@<% automationCore %>
+      - name: CI
+        run: make ci
+  test:
+    name: integration-test
+    runs-on: runs-on,image=ubuntu22-full-${{ matrix.arch }},runner=4cpu-linux-${{ matrix.arch }},run-id=${{ github.run_id }}
+    strategy:
+      matrix:
+        arch:
+          - x64
+          - arm64
+        K3S_VERSION:
+          - '<% k3s:$k8sMin|replaceall:+=- %>'
+          - '<% k3s:$k8sMax|replaceall:+=- %>'
+    steps:
+      - name: Checkout repository
+        uses: <% action:actions/checkout@v7 %>
+      - uses: rancher/backup-restore-operator/actions/test-deps@<% automationCore %>
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Setup helm charts
+        run: ./scripts/package-helm
+      - name: Debug
+        run: ls -R ./build/artifacts
+      - name: Setup test environment
+        run: |
+          CLUSTER_NAME=backup-restore K3S_VERSION=${{ matrix.K3S_VERSION }} ./scripts/testenv
+          k3d kubeconfig get backup-restore > kubeconfig.yaml
+      - name: Debug kubeconfig
+        run: cat kubeconfig.yaml
+      - name: Run e2e tests
+        run: |
+          cd e2e && KUBECONFIG=$KUBECONFIG CHART_NAMESPACE=cattle-resources-system go test -v -timeout 10m -count=1 ./...
+        env:
+          KUBECONFIG: ${{ github.workspace }}/kubeconfig.yaml

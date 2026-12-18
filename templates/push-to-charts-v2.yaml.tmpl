@@ -1,0 +1,63 @@
+name: Push to rancher/charts (charts v2)
+
+# Charts v2 (Rancher 2.16 and newer). This branch is Rancher <% line %>: it stages the
+# rancher-backup charts of a BRO <% major %>.x release as OCI artifacts in the staging catalog registry, and
+# starts their release in rancher/charts, which opens the pull request that adds
+# them to the index.yaml of its staging branch.
+#
+# This is rendered only onto the branches of lines that ship with charts v2; the
+# branches of charts v1 lines get push-to-charts-v1 at this same path instead. A
+# release event runs the workflow of the tagged commit, so a release only ever
+# starts the flavour of its own branch.
+#
+# It runs when a release is published, and by hand for a release that already
+# exists, from the branch of the release's series:
+#
+#   gh workflow run push-to-charts.yaml --ref <% branch %> -f tag=v<% major %>.0.0-rc.1
+#
+# The charts are the ones in the repository at the tag; the action of the
+# automation-core commit this was rendered from prepares them, so a tag that is
+# older than the action can be staged.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose charts are pushed, e.g. v<% major %>.0.0-rc.1"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  push-to-charts:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Required for vault
+    steps:
+      - name: Resolve the release
+        id: release
+        uses: rancher/backup-restore-operator/actions/resolve-chart-release@<% automationCore %>
+        with:
+          tag: ${{ inputs.tag }}
+          expected-major: '<% major %>'
+
+      - name: Check out the release tag
+        uses: <% action:actions/checkout@v7 %>
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          path: release
+          persist-credentials: false
+
+      - name: Stage the charts and notify rancher/charts
+        uses: rancher/backup-restore-operator/actions/stage-charts-v2@<% automationCore %>
+        with:
+          tag: ${{ steps.release.outputs.tag }}
+          source-dir: release

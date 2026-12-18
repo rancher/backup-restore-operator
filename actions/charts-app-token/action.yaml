@@ -1,0 +1,40 @@
+name: charts-app-token
+description: >-
+  Read the repository's GitHub App credentials from Vault and mint an installation
+  token for it. The job needs `id-token: write` for Vault.
+
+inputs:
+  repositories:
+    description: >-
+      Repositories of the owner the token is scoped to, comma or newline separated.
+      Empty scopes it to every repository the app is installed on.
+    required: false
+    default: charts
+  owner:
+    description: Owner of the repositories
+    required: false
+    default: ${{ github.repository_owner }}
+
+outputs:
+  token:
+    description: The installation token
+    value: ${{ steps.token.outputs.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Read App Credentials from Vault
+      uses: rancher-eio/read-vault-secrets@0da85151ad1f19ed7986c41587e45aac1ace74b6 # v3
+      with:
+        secrets: |
+          secret/data/github/repo/${{ github.repository }}/github/app-credentials appId | CHARTS_APP_ID;
+          secret/data/github/repo/${{ github.repository }}/github/app-credentials privateKey | CHARTS_APP_PRIVATE_KEY
+
+    - name: Generate GitHub App Token
+      id: token
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      with:
+        app-id: ${{ env.CHARTS_APP_ID }}
+        private-key: ${{ env.CHARTS_APP_PRIVATE_KEY }}
+        owner: ${{ inputs.owner }}
+        repositories: ${{ inputs.repositories }}

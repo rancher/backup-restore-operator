@@ -1,4 +1,12 @@
 tools:
+  - name: gero
+    mode: release-checksums
+    source: rancher/orbs-automation
+    version: latest
+    release:
+      download_template: "gero_{os}_{arch}.tar.gz"
+      extract: "gero"
+
   - name: goreleaser
     mode: pinned
     source: goreleaser/goreleaser

@@ -1,0 +1,34 @@
+name: push-to-charts-v1
+description: >-
+  Charts v1 (Rancher 2.15 and older): update the rancher-backup package of a
+  rancher/charts dev branch to a BRO release, and open a pull request for it. Needs
+  make, yq, git and gh on PATH, as the ghcr.io/rancher/ci-image/charts image has.
+
+inputs:
+  tag:
+    description: The BRO release tag, such as v11.0.3-rc.2. Resolve it with resolve-chart-release first.
+    required: true
+  charts-branch:
+    description: The rancher/charts branch the pull request targets, such as dev-v2.15
+    required: true
+  github-token:
+    description: Token that can push branches to rancher/charts and open pull requests there
+    required: true
+  dry-run:
+    description: Do every local step but skip the push and the pull request (true/false)
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Push chart update to rancher/charts
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        TARGET_BRANCH: ${{ inputs.charts-branch }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        DRY_RUN: ${{ inputs.dry-run }}
+        SOURCE_REPO: ${{ github.repository }}
+        CHARTS_DIR: ${{ runner.temp }}/charts-repo
+      run: bash "$GITHUB_ACTION_PATH/run-gha.sh"

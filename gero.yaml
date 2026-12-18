@@ -11,3 +11,8 @@ spec:
     - {template: templates/release.yaml.tmpl}
     - {template: templates/head-builds.yaml.tmpl}
     - {template: templates/fossa.yml.tmpl}
+    # Charts v1 (Rancher <= 2.15) and v2 (Rancher >= 2.16) render to the same path, so
+    # each branch has exactly one push-to-charts workflow, and a release can only start
+    # the flavour of its own line.
+    - {template: templates/push-to-charts-v1.yaml.tmpl, path: .github/workflows/push-to-charts.yaml, lines: {until: v2.15}}
+    - {template: templates/push-to-charts-v2.yaml.tmpl, path: .github/workflows/push-to-charts.yaml, lines: {since: v2.16}}

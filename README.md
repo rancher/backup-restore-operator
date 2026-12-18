@@ -1,6 +1,6 @@
 # automation-core - Backup and Restore Operator
 
-Shared GitHub Actions workflows, composite actions and workflow templates for backup-restore-operator. Change them once here, and every release branch picks the change up.
+Composite actions and workflow templates for backup-restore-operator. Change them once here, and every release branch picks the change up.
 
 ## Structure
 
@@ -8,25 +8,19 @@ Shared GitHub Actions workflows, composite actions and workflow templates for ba
 automation-core/
 ├── actions/           # Composite actions, called from any branch
 ├── templates/         # Workflow templates, rendered onto each release branch by gero
-├── gero.yaml          # Which templates gero renders, and onto which lines
-└── .github/workflows/ # Reusable workflows, and this branch's own FOSSA scan
+└── gero.yaml          # Which templates gero renders, and onto which lines
 ```
 
-## Three Patterns
+This branch has no workflows of its own: every workflow lives on the release branches, rendered from `templates/`.
 
-**1. Composite Actions** - Call from any branch
+## Two Patterns
+
+**1. Composite Actions** - The steps, called from the rendered workflows
 ```yaml
-uses: rancher/backup-restore-operator/actions/check-semver@<commit of automation-core>
+uses: rancher/backup-restore-operator/actions/run-goreleaser@<commit of automation-core>
 ```
 
-**2. Reusable Workflows** - For CI and head builds, called from a rendered stub
-```yaml
-uses: rancher/backup-restore-operator/.github/workflows/ci.yaml@<commit of automation-core>
-with:
-  k3s_versions: '["v1.34.13-k3s1", "v1.36.8-k3s1"]'
-```
-
-**3. Rendered Templates** - For the release workflow, which must live on the tagged branch for SLSA attestation, and the stubs that call the reusable workflows
+**2. Rendered Templates** - Every workflow of a release branch, written out in full on the branch: CI, head builds, the release, the charts push and the FOSSA scan
 
 ## Rendering the Workflows
 
@@ -35,16 +29,20 @@ with:
 - **The branches:** each line of the project in the central config that is not past its end of life
 - **k3s versions:** the newest stable k3s release of the line's lowest and highest Kubernetes minor
 - **Go:** the toolchain the branch's `go.mod` pins
-- **Action pins:** every `uses:` line, pinned to the newest stable release the template accepts
+- **Action pins:** every action a template writes as `<% action:owner/repo@version %>`, pinned to the newest stable release the version takes
 - **automation-core refs:** the commit of automation-core the render is made from
 
-From a clone of the repository:
+From a clone of the repository, with the branch to render checked out:
 
 ```sh
-gero workflows render --branch release/v11.x --out /tmp/rendered   # or --line v2.15
+gero workflows render release/v11.x   # or the line, v2.15; --out <dir> writes elsewhere
 ```
 
-Copy the files under `/tmp/rendered` onto the branch and open a pull request. `gero workflows sync` is the command that opens those pull requests for every branch.
+The files are written into the clone; commit them and open a pull request.
+
+To try a change to `gero.yaml` or a template before it is pushed, commit it on a local branch and render from that branch with `--config-ref <branch>`. The files then pin a commit GitHub does not have, so they are for comparing with the branch, not for committing.
+
+Each rendered workflow starts with a header naming its template: Renovate PRs that update its versions and pins are expected, and its logic and structure are changed in the template. Beside them, `.github/workflows/GERO.md` records what rendered them: the gero, the commit of automation-core, each file's template and hash, and every value resolved. `manifest: false` in `gero.yaml` turns it off. `gero workflows sync` is the command that opens those pull requests for every branch.
 
 ## Common Tasks
 
@@ -63,15 +61,13 @@ Copy the files under `/tmp/rendered` onto the branch and open a pull request. `g
 
 ## Available Actions
 
-- `check-semver` - Parse semver from tag
-- `compute-branch-tags` - Calculate branch tags
 - `run-goreleaser` - Execute goreleaser
 - `undraft-release` - Undraft release
 - `build-deps` / `test-deps` - CI dependencies
-- `install-tools` - Install the tools `.bin-deps.yaml` pins
+- `install-tools` - Install helm and yq
+- `resolve-chart-release` - Resolve and check the release whose charts are pushed
+- `charts-app-token` - Mint a token for rancher/charts
+- `push-to-charts-v1` - Open the rancher/charts pull request of a release (charts v1)
+- `stage-charts-v2` - Stage the charts of a release in rancher/charts (charts v2)
 
-## Available Workflows
-
-- `ci.yaml` - Lint, build, test
-- `head-builds.yaml` - Prerelease images
-- `fossa.yml` - FOSSA scan of this branch
+The workflows each branch gets are listed in [templates/README.md](templates/README.md).

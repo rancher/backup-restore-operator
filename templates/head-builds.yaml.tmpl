@@ -10,10 +10,71 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  REGISTRY: docker.io
+  REPO: rancher
+
+permissions:
+  contents: write
+
 jobs:
-  head-builds:
-    uses: rancher/backup-restore-operator/.github/workflows/head-builds.yaml@<% automationCore %>
+  prebuild-env:
+    name: Prebuild needed Env vars
+    runs-on: runs-on,image=ubuntu22-full-x64,runner=4cpu-linux-x64,run-id=${{ github.run_id }}
+    steps:
+      - name: Check out the repository to the runner
+        uses: <% action:actions/checkout@v7 %>
+      - uses: <% action:rancherlabs/dep-fetch/actions/sync-deps@v0.3.1 %>
+      - uses: <% action:rancher/orbs-automation/actions/build-tags@v0.0.11 %>
+        id: set-vars
+    outputs:
+      branch_tag: ${{ steps.set-vars.outputs.branch_tag }}
+      branch_static_tag: ${{ steps.set-vars.outputs.branch_static_tag }}
+      prev_tag: ${{ steps.set-vars.outputs.prev_static_tag }}
+  push:
+    needs: [
+      prebuild-env,
+    ]
     permissions:
-      contents: write
+      contents: read
       id-token: write
-    secrets: inherit
+    name: Build and push BRO images
+    runs-on: runs-on,image=ubuntu22-full-x64,runner=4cpu-linux-x64,run-id=${{ github.run_id }}
+    steps:
+      - name: "Read vault secrets"
+        uses: <% action:rancher-eio/read-vault-secrets@v3 %>
+        if: ${{ github.repository_owner == 'rancher' }}
+        with:
+          secrets: |
+            secret/data/github/repo/${{ github.repository }}/dockerhub/rancher/credentials username | DOCKER_USERNAME ;
+            secret/data/github/repo/${{ github.repository }}/dockerhub/rancher/credentials password | DOCKER_PASSWORD
+      - name: Checkout repository
+        uses: <% action:actions/checkout@v7 %>
+
+      - uses: <% action:rancherlabs/dep-fetch/actions/sync-deps@v0.3.1 %>
+
+      - name: Set up Docker Buildx
+        uses: <% action:docker/setup-buildx-action@v4 %>
+      - name: Log in to the Container registry
+        uses: <% action:docker/login-action@v4 %>
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ env.DOCKER_USERNAME || vars.REPO }}
+          password: ${{ env.DOCKER_PASSWORD || secrets.DOCKER_PW }}
+      - name: Build and push BRO image
+        env:
+          FULL_IMAGE_URL: "${{ env.REGISTRY }}/${{ vars.REPO || env.REPO || github.repository_owner }}/backup-restore-operator"
+        uses: <% action:docker/build-push-action@v7 %>
+        with:
+          context: .
+          file: ./package/Dockerfile
+          build-args: |
+            TAG=${{ needs.prebuild-env.outputs.branch_static_tag }}
+          push: true
+          tags: ${{ env.FULL_IMAGE_URL }}:${{ needs.prebuild-env.outputs.branch_static_tag }}
+          platforms: linux/amd64,linux/arm64
+      - name: Update rolling tag to new static tag
+        env:
+          FULL_IMAGE_URL: ${{ env.REGISTRY }}/${{ vars.REPO || env.REPO || github.repository_owner }}/backup-restore-operator
+        run: |
+          oras copy ${{ env.FULL_IMAGE_URL }}:${{ needs.prebuild-env.outputs.branch_static_tag }} ${{ env.FULL_IMAGE_URL }}:${{ needs.prebuild-env.outputs.branch_tag }}
