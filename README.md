@@ -17,7 +17,7 @@ This branch has no workflows of its own: every workflow lives on the release bra
 
 **1. Composite Actions** - The steps, called from the rendered workflows
 ```yaml
-uses: rancher/backup-restore-operator/actions/check-semver@<commit of automation-core>
+uses: rancher/backup-restore-operator/actions/run-goreleaser@<commit of automation-core>
 ```
 
 **2. Rendered Templates** - Every workflow of a release branch, written out in full on the branch: CI, head builds, the release, the charts push and the FOSSA scan
@@ -61,8 +61,6 @@ Each rendered workflow starts with a header naming its template: Renovate PRs th
 
 ## Available Actions
 
-- `check-semver` - Parse semver from tag
-- `compute-branch-tags` - Calculate branch tags
 - `run-goreleaser` - Execute goreleaser
 - `undraft-release` - Undraft release
 - `build-deps` / `test-deps` - CI dependencies

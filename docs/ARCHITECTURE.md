@@ -26,12 +26,12 @@ We use **two patterns**: composite actions hold the steps, and rendered template
 
 **How they work:**
 ```yaml
-- uses: rancher/backup-restore-operator/actions/check-semver@<commit of automation-core>
+- uses: rancher/backup-restore-operator/actions/run-goreleaser@<commit of automation-core>
   with:
     tag: ${{ github.ref_name }}
 ```
 
-**Examples:** build-deps, test-deps, check-semver, compute-branch-tags, run-goreleaser, undraft-release, resolve-chart-release, push-to-charts-v1, stage-charts-v2
+**Examples:** build-deps, test-deps, run-goreleaser, undraft-release, resolve-chart-release, push-to-charts-v1, stage-charts-v2
 
 **Security:** Safe to call from anywhere - no OIDC binding concerns
 
