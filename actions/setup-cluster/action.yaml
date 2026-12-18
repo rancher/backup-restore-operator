@@ -1,0 +1,38 @@
+name: setup-cluster
+description: Install k3d and kubectl, then create the k3d cluster the integration tests run against
+
+inputs:
+  k3s-version:
+    description: The k3s image tag to run, such as v1.35.12-k3s1
+    required: true
+  cluster-name:
+    description: Name of the k3d cluster
+    required: false
+    default: backup-restore
+  kubeconfig:
+    description: Path the cluster's kubeconfig is written to
+    required: false
+    default: ${{ github.workspace }}/kubeconfig.yaml
+
+outputs:
+  kubeconfig:
+    description: Path of the cluster's kubeconfig
+    value: ${{ inputs.kubeconfig }}
+
+runs:
+  using: composite
+  steps:
+    # The tools come from automation-core's own .bin-deps.yaml, not the branch's: a release
+    # branch lists only what its Makefile needs, and k3d and kubectl are only used here.
+    - uses: rancherlabs/dep-fetch/actions/sync-deps@8a6149811cd65a1a26cf738e1de1223a454020ab # v0.3.1
+      with:
+        config: ${{ github.action_path }}/../../.bin-deps.yaml
+        bin-dir: ${{ runner.temp }}/setup-cluster-bin
+
+    - name: Create cluster
+      shell: bash
+      env:
+        CLUSTER_NAME: ${{ inputs.cluster-name }}
+        K3S_VERSION: ${{ inputs.k3s-version }}
+        KUBECONFIG_OUT: ${{ inputs.kubeconfig }}
+      run: ${{ github.action_path }}/setup-cluster.sh
