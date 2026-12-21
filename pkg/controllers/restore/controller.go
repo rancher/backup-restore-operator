@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +30,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/wait"
+	k8sversion "k8s.io/apimachinery/pkg/version"
 	k8sEncryptionconfig "k8s.io/apiserver/pkg/server/options/encryptionconfig"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
@@ -151,6 +154,7 @@ func (h *handler) OnRestoreChange(_ string, restore *v1.Restore) (*v1.Restore, e
 	logrus.Infof("Restoring from backup %v", restore.Spec.BackupFilename)
 
 	created := make(map[string]bool)
+	createdOwners := make(map[string]bool)
 	ownerToDependentsList := make(map[string][]restoreObj)
 	var crdsWithSubStatus []string
 	var toRestore []restoreObj
@@ -231,7 +235,7 @@ func (h *handler) OnRestoreChange(_ string, restore *v1.Restore) (*v1.Restore, e
 
 	// first restore CRDs
 	logrus.Infof("Starting to restore CRDs for restore CR %v", restore.Name)
-	if crdsWithSubStatus, err = h.restoreCRDs(created, objFromBackupCR); err != nil {
+	if crdsWithSubStatus, err = h.restoreCRDs(created, createdOwners, objFromBackupCR); err != nil {
 		h.scaleUpControllersFromResourceSet(objFromBackupCR)
 		if restore.Spec.IgnoreErrors {
 			logrus.Warnf("Skipping error when restoring CRDs %v", err)
@@ -245,7 +249,7 @@ func (h *handler) OnRestoreChange(_ string, restore *v1.Restore) (*v1.Restore, e
 
 	logrus.Infof("Starting to restore clusterscoped resources for restore CR %v", restore.Name)
 	// then restore clusterscoped resources, by first generating dependency graph for cluster scoped resources, and create from the graph
-	if err := h.restoreClusterScopedResources(ownerToDependentsList, &toRestore, numOwnerReferences, created, objFromBackupCR, crdsWithSubStatus); err != nil {
+	if err := h.restoreClusterScopedResources(ownerToDependentsList, &toRestore, numOwnerReferences, created, createdOwners, objFromBackupCR, crdsWithSubStatus); err != nil {
 		h.scaleUpControllersFromResourceSet(objFromBackupCR)
 		if restore.Spec.IgnoreErrors {
 			logrus.Warnf("Skipping error when restoring cluster-scoped resources %v", err)
@@ -259,7 +263,7 @@ func (h *handler) OnRestoreChange(_ string, restore *v1.Restore) (*v1.Restore, e
 	// now restore namespaced resources: generate adjacency lists for dependents and ownerRefs for namespaced resources
 	ownerToDependentsList = make(map[string][]restoreObj)
 	toRestore = []restoreObj{}
-	if err := h.restoreNamespacedResources(ownerToDependentsList, &toRestore, numOwnerReferences, created, objFromBackupCR, crdsWithSubStatus); err != nil {
+	if err := h.restoreNamespacedResources(ownerToDependentsList, &toRestore, numOwnerReferences, created, createdOwners, objFromBackupCR, crdsWithSubStatus); err != nil {
 		h.scaleUpControllersFromResourceSet(objFromBackupCR)
 		if restore.Spec.IgnoreErrors {
 			logrus.Warnf("Skipping error when restoring namespaced resources %v", err)
@@ -304,7 +308,7 @@ func (h *handler) OnRestoreChange(_ string, restore *v1.Restore) (*v1.Restore, e
 	return restore, err
 }
 
-func (h *handler) restoreCRDs(created map[string]bool, objFromBackupCR ObjectsFromBackupCR) (crdsWithStatus []string, err error) {
+func (h *handler) restoreCRDs(created, createdOwners map[string]bool, objFromBackupCR ObjectsFromBackupCR) (crdsWithStatus []string, err error) {
 	for crdInfo, crdData := range objFromBackupCR.crdInfoToData {
 		// Ensure backup CRD spec is compatible with the live cluster's storedVersions before applying.
 		if err := h.mergeVersionsFromLiveCRD(crdInfo, &crdData); err != nil {
@@ -316,6 +320,7 @@ func (h *handler) restoreCRDs(created map[string]bool, objFromBackupCR ObjectsFr
 			return crdsWithStatus, fmt.Errorf("restoreCRDs: %v", err)
 		}
 		created[crdInfo.ConfigPath] = true
+		createdOwners[ownerKey(crdInfo.GVR.GroupResource(), crdInfo.Namespace, crdInfo.Name)] = true
 		crds := getCRDsWithSubresourceStatus(crdData)
 		if len(crds) > 0 {
 			logrus.Debugf("Adding the following to the list of CRDs with the subresource Status: %v", crds)
@@ -362,25 +367,25 @@ func (h *handler) waitCRD(crdName string) error {
 }
 
 func (h *handler) restoreClusterScopedResources(ownerToDependentsList map[string][]restoreObj, toRestore *[]restoreObj,
-	numOwnerReferences map[string]int, created map[string]bool, objFromBackupCR ObjectsFromBackupCR, crdsWithSubStatus []string) error {
+	numOwnerReferences map[string]int, created, createdOwners map[string]bool, objFromBackupCR ObjectsFromBackupCR, crdsWithSubStatus []string) error {
 	// generate adjacency lists for dependents and ownerRefs first for clusterscoped resources
-	if err := h.generateDependencyGraph(ownerToDependentsList, toRestore, numOwnerReferences, objFromBackupCR, created, clusterScoped); err != nil {
+	if err := h.generateDependencyGraph(ownerToDependentsList, toRestore, numOwnerReferences, objFromBackupCR, createdOwners, clusterScoped); err != nil {
 		return err
 	}
-	return h.createFromDependencyGraph(ownerToDependentsList, created, numOwnerReferences, objFromBackupCR, *toRestore, crdsWithSubStatus)
+	return h.createFromDependencyGraph(ownerToDependentsList, created, createdOwners, numOwnerReferences, objFromBackupCR, *toRestore, crdsWithSubStatus)
 }
 
 func (h *handler) restoreNamespacedResources(ownerToDependentsList map[string][]restoreObj, toRestore *[]restoreObj,
-	numOwnerReferences map[string]int, created map[string]bool, objFromBackupCR ObjectsFromBackupCR, crdsWithSubStatus []string) error {
+	numOwnerReferences map[string]int, created, createdOwners map[string]bool, objFromBackupCR ObjectsFromBackupCR, crdsWithSubStatus []string) error {
 	// generate adjacency lists for dependents and ownerRefs for namespaced resources
-	if err := h.generateDependencyGraph(ownerToDependentsList, toRestore, numOwnerReferences, objFromBackupCR, created, namespaceScoped); err != nil {
+	if err := h.generateDependencyGraph(ownerToDependentsList, toRestore, numOwnerReferences, objFromBackupCR, createdOwners, namespaceScoped); err != nil {
 		return err
 	}
-	return h.createFromDependencyGraph(ownerToDependentsList, created, numOwnerReferences, objFromBackupCR, *toRestore, crdsWithSubStatus)
+	return h.createFromDependencyGraph(ownerToDependentsList, created, createdOwners, numOwnerReferences, objFromBackupCR, *toRestore, crdsWithSubStatus)
 }
 
 // generateDependencyGraph creates a graph "ownerToDependentsList" to track objects with ownerReferences
-// any "node" in this graph is a map entry, where key = owning object, value = list of its dependents
+// any "node" in this graph is a map entry, where key = ownerKey of the owning object, value = list of its dependents
 // all objects that do not have ownerRefs are added to the "toRestore" list
 // numOwnerReferences keeps track of how many owners any object has that haven't been restored yet
 /* if the file has ownerRefences:
@@ -388,7 +393,7 @@ func (h *handler) restoreNamespacedResources(ownerToDependentsList map[string][]
 2. creates an entry for each owner in ownerToDependentsList", with the current object in the value list
 3. gets total count of ownerRefs and adds current object to "numOwnerReferences" map to indicate the count*/
 func (h *handler) generateDependencyGraph(ownerToDependentsList map[string][]restoreObj, toRestore *[]restoreObj,
-	numOwnerReferences map[string]int, objFromBackupCR ObjectsFromBackupCR, created map[string]bool, scope string) error {
+	numOwnerReferences map[string]int, objFromBackupCR ObjectsFromBackupCR, createdOwners map[string]bool, scope string) error {
 	var resourceInfoToData map[objInfo]unstructured.Unstructured
 	switch scope {
 	case clusterScoped:
@@ -396,6 +401,7 @@ func (h *handler) generateDependencyGraph(ownerToDependentsList map[string][]res
 	case namespaceScoped:
 		resourceInfoToData = objFromBackupCR.namespacedResourceInfoToData
 	}
+	backupVersions := backupVersionsByGroupResource(objFromBackupCR)
 	for resourceInfo, resourceData := range resourceInfoToData {
 		name := resourceInfo.Name
 		namespace := resourceInfo.Namespace
@@ -435,17 +441,17 @@ func (h *handler) generateDependencyGraph(ownerToDependentsList map[string][]res
 				continue
 			}
 
-			groupVersion := ownerRefData["apiVersion"].(string)
+			groupVersion, _ := ownerRefData["apiVersion"].(string)
 			gv, err := schema.ParseGroupVersion(groupVersion)
 			if err != nil {
 				errCheckingOwnerRefs = true
 				logrus.Errorf("Error parsing ownerRef apiVersion %v for resource %v: %v", groupVersion, name, err)
 				continue
 			}
-			kind := ownerRefData["kind"].(string)
+			kind, _ := ownerRefData["kind"].(string)
 			gvk := gv.WithKind(kind)
 			logrus.Infof("Getting GVR for ownerRef %v of resource %v", gvk.String(), name)
-			ownerGVR, isOwnerNamespaced, err := h.sharedClientFactory.ResourceForGVK(gvk)
+			ownerGVR, isOwnerNamespaced, err := h.resolveOwnerGVR(gvk, backupVersions)
 			if err != nil {
 				// Prior to Rancher 2.4.5, following resources had roles&rolebindings with malformed ownerRefs:
 				// Secrets for cloud creds; NodeTemplates; ClusterTemplates & Revisions; Multiclusterapps & GlobalDNS
@@ -468,45 +474,28 @@ func (h *handler) generateDependencyGraph(ownerToDependentsList map[string][]res
 				continue
 			}
 
-			var apiGroup, version string
-			split := strings.SplitN(groupVersion, "/", 2)
-			if len(split) == 1 {
-				// resources under v1 version
-				version = split[0]
-			} else {
-				apiGroup = split[0]
-				version = split[1]
+			// Only differs when the ownerRef version is not served anymore and the owner was resolved through a backed up
+			// version. GC ignores the version, so rewriting it is safe.
+			if ownerGVR.Version != gv.Version {
+				newAPIVersion := ownerGVR.GroupVersion().String()
+				logrus.Infof("Updating ownerRef apiVersion of resource %v of type %v from %v to %v to match the backed up owner",
+					name, gvr.String(), groupVersion, newAPIVersion)
+				ownerRefData["apiVersion"] = newAPIVersion
 			}
-			// kind + "." + apigroup + "#" + version
-			ownerDirPath := fmt.Sprintf("%s.%s#%s", ownerGVR.Resource, apiGroup, version)
-			ownerName := ownerRefData["name"].(string)
-			// Store resourceConfigPath of owner Ref because that's what we check for in "Created" map
-			ownerObj := restoreObj{
-				Name:               ownerName,
-				ResourceConfigPath: filepath.Join(ownerDirPath, ownerName+".json"),
-				GVR:                ownerGVR,
-			}
-			// If we are generating graph for the namespaced resources, and the ownerRef is clusterscoped, it should have been created by now
-			// So we can check its presence in "created" map skip adding this ownerRef to ownerToDependentsList for the current resource
-			if !isOwnerNamespaced {
-				if created[ownerObj.ResourceConfigPath] {
-					continue
-				}
-			}
+
+			ownerName, _ := ownerRefData["name"].(string)
+			ownerNamespace := ""
 			if isOwnerNamespaced {
 				// if owner object is namespaced, then it has to be the same ns as the current dependent object as per k8s design
-				ownerObj.Namespace = currRestoreObj.Namespace
-				// the owner object's resourceFile in backup would also have namespace in the filename, so update
-				// ownerObj.ResourceConfigPath to include namespace subdir before the filename for owner
-				ownerFilename := filepath.Join(currRestoreObj.Namespace, ownerName+".json")
-				ownerObj.ResourceConfigPath = filepath.Join(ownerDirPath, ownerFilename)
+				ownerNamespace = currRestoreObj.Namespace
 			}
-			ownerObjDependents, ok := ownerToDependentsList[ownerObj.ResourceConfigPath]
-			if !ok {
-				ownerToDependentsList[ownerObj.ResourceConfigPath] = []restoreObj{currRestoreObj}
-			} else {
-				ownerToDependentsList[ownerObj.ResourceConfigPath] = append(ownerObjDependents, currRestoreObj)
+			key := ownerKey(ownerGVR.GroupResource(), ownerNamespace, ownerName)
+			// If we are generating graph for the namespaced resources, and the ownerRef is clusterscoped, it should have been created by now
+			// So we can check its presence in "createdOwners" map skip adding this ownerRef to ownerToDependentsList for the current resource
+			if !isOwnerNamespaced && createdOwners[key] {
+				continue
 			}
+			ownerToDependentsList[key] = append(ownerToDependentsList[key], currRestoreObj)
 			numOwners++
 		}
 		if numOwners > 0 {
@@ -566,7 +555,7 @@ func customize(obj *unstructured.Unstructured) {
 	}
 }
 
-func (h *handler) createFromDependencyGraph(ownerToDependentsList map[string][]restoreObj, created map[string]bool,
+func (h *handler) createFromDependencyGraph(ownerToDependentsList map[string][]restoreObj, created, createdOwners map[string]bool,
 	numOwnerReferences map[string]int, objFromBackupCR ObjectsFromBackupCR, toRestore []restoreObj, crdsWithSubStatus []string) error {
 	numTotalDependents := 0
 	for _, dependents := range ownerToDependentsList {
@@ -604,28 +593,109 @@ func (h *handler) createFromDependencyGraph(ownerToDependentsList map[string][]r
 			errList = append(errList, fmt.Errorf("error restoring %v of type %v: %v", currResourceInfo.Name, currResourceInfo.GVR.String(), err))
 			continue
 		}
-		for _, dependent := range ownerToDependentsList[curr.ResourceConfigPath] {
-			// example, curr = catTemplate, dependent=catTempVer
-			if numOwnerReferences[dependent.ResourceConfigPath] > 0 {
-				numOwnerReferences[dependent.ResourceConfigPath]--
-			}
-			if numOwnerReferences[dependent.ResourceConfigPath] == 0 {
-				logrus.Infof("dependent %v is now ready to create", dependent.Name)
-				toRestore = append(toRestore, dependent)
+		currOwnerKey := ownerKey(curr.GVR.GroupResource(), curr.Namespace, curr.Name)
+		// The same object can be backed up at multiple API versions. Release its dependents only once, otherwise a
+		// dependent with several owners could be released while one of its other owners is still missing.
+		if !createdOwners[currOwnerKey] {
+			for _, dependent := range ownerToDependentsList[currOwnerKey] {
+				// example, curr = catTemplate, dependent=catTempVer
+				if numOwnerReferences[dependent.ResourceConfigPath] > 0 {
+					numOwnerReferences[dependent.ResourceConfigPath]--
+				}
+				if numOwnerReferences[dependent.ResourceConfigPath] == 0 {
+					logrus.Infof("dependent %v is now ready to create", dependent.Name)
+					toRestore = append(toRestore, dependent)
+				}
 			}
 		}
 		created[curr.ResourceConfigPath] = true
+		createdOwners[currOwnerKey] = true
 		countRestored++
 	}
 
-	if len(toRestore) > 0 {
-		// These resources could not be restored because of some issues with ownerRefs that violate k8s design
-		for _, res := range toRestore {
-			logrus.Warnf("Could not restore %v of type %v", res.Name, res.GVR.String())
-		}
-	}
+	warnUnreleasedDependents(ownerToDependentsList, created, createdOwners)
 
 	return util.ErrList(errList)
+}
+
+func warnUnreleasedDependents(ownerToDependentsList map[string][]restoreObj, created, createdOwners map[string]bool) {
+	missingOwnersByDependent := make(map[string][]string)
+	dependentsByPath := make(map[string]restoreObj)
+	for owner, dependents := range ownerToDependentsList {
+		if createdOwners[owner] {
+			continue
+		}
+		for _, dependent := range dependents {
+			if created[dependent.ResourceConfigPath] {
+				continue
+			}
+			missingOwnersByDependent[dependent.ResourceConfigPath] = append(missingOwnersByDependent[dependent.ResourceConfigPath], owner)
+			dependentsByPath[dependent.ResourceConfigPath] = dependent
+		}
+	}
+	for _, path := range slices.Sorted(maps.Keys(missingOwnersByDependent)) {
+		dependent := dependentsByPath[path]
+		owners := missingOwnersByDependent[path]
+		slices.Sort(owners)
+		logrus.Warnf("Could not restore %v of type %v: its owners %v were not restored, check that they are part of the backup and restored without errors",
+			dependent.Name, dependent.GVR.String(), slices.Compact(owners))
+	}
+}
+
+func ownerKey(gr schema.GroupResource, namespace, name string) string {
+	return fmt.Sprintf("%s/%s/%s", gr.String(), namespace, name)
+}
+
+func backupVersionsByGroupResource(objFromBackupCR ObjectsFromBackupCR) map[schema.GroupResource][]string {
+	versions := make(map[schema.GroupResource][]string)
+	for _, objs := range []map[objInfo]unstructured.Unstructured{
+		objFromBackupCR.crdInfoToData,
+		objFromBackupCR.clusterscopedResourceInfoToData,
+		objFromBackupCR.namespacedResourceInfoToData,
+	} {
+		for info := range objs {
+			gr := info.GVR.GroupResource()
+			if !slices.Contains(versions[gr], info.GVR.Version) {
+				versions[gr] = append(versions[gr], info.GVR.Version)
+			}
+		}
+	}
+	for gr := range versions {
+		sortKubeVersions(versions[gr])
+	}
+	return versions
+}
+
+// resolveOwnerGVR maps an ownerRef GVK to its resource. If the version recorded in the ownerRef is not served anymore,
+// the versions of the same group found in the backup are tried instead, from the most to the least preferred one.
+func (h *handler) resolveOwnerGVR(gvk schema.GroupVersionKind, backupVersions map[schema.GroupResource][]string) (schema.GroupVersionResource, bool, error) {
+	gvr, namespaced, err := h.sharedClientFactory.ResourceForGVK(gvk)
+	if err == nil {
+		return gvr, namespaced, nil
+	}
+	var candidates []string
+	for gr, versions := range backupVersions {
+		if gr.Group == gvk.Group {
+			candidates = append(candidates, versions...)
+		}
+	}
+	sortKubeVersions(candidates)
+	for _, candidate := range slices.Compact(candidates) {
+		if candidate == gvk.Version {
+			continue
+		}
+		altGVR, altNamespaced, altErr := h.sharedClientFactory.ResourceForGVK(gvk.GroupKind().WithVersion(candidate))
+		if altErr == nil && slices.Contains(backupVersions[altGVR.GroupResource()], candidate) {
+			return altGVR, altNamespaced, nil
+		}
+	}
+	return gvr, namespaced, err
+}
+
+func sortKubeVersions(versions []string) {
+	slices.SortFunc(versions, func(a, b string) int {
+		return k8sversion.CompareKubeAwareVersionStrings(b, a)
+	})
 }
 
 func (h *handler) restoreResource(restoreObjInfo objInfo, restoreObjData unstructured.Unstructured, hasStatusSubresource bool) error {
