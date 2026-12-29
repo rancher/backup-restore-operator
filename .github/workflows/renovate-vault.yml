@@ -36,6 +36,13 @@ on:
         required: false
         default: "null"
         type: string
+      refreshGroup:
+        # a string instead of a choice: a choice can't have an empty option, which is how the
+        # reusable workflow means "keep the configured release ages"
+        description: "Ignore minimumReleaseAge for this scope in this run only: all, go, kubernetes, security or github-actions. Empty keeps the configured release ages. Scheduled runs are unaffected"
+        required: false
+        default: ""
+        type: string
 
   schedule:
     - cron: '30 6 * * 1-5'
@@ -48,7 +55,7 @@ jobs:
       contents: read
       id-token: write # Required for Vault OIDC authentication.
     # https://github.com/rancher/renovate-config/releases
-    uses: rancher/renovate-config/.github/workflows/renovate-vault.yml@5c1d348a47e66a67c52a9a3f50bcccd5e68bda5a # v1.0.17
+    uses: rancher/renovate-config/.github/workflows/renovate-vault.yml@a245c64dfd1b472c304025adc5a31e36a20d297f # v1.0.21
     # Note: github.event.inputs.<name> with '||' fallbacks is used across all inputs
     # so that scheduled cron runs (where github.event.inputs is null) safely default.
     with:
@@ -57,6 +64,7 @@ jobs:
       overrideSchedule: ${{ github.event.inputs.overrideSchedule || 'false' }}
       renovateConfig: ${{ github.event.inputs.renovateConfig || '.github/renovate.json' }}
       minimumReleaseAge: ${{ github.event.inputs.minimumReleaseAge || 'null' }}
+      refreshGroup: ${{ github.event.inputs.refreshGroup || '' }}
     secrets:
       # Optional: RENOVATE_FORK_GH_TOKEN allows this action to run on repository forks where
       # Vault/App token generation is unavailable. Defaulting to '' allows the caller
