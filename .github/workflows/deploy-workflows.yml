@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Load Secrets from Vault
-        uses: rancher-eio/read-vault-secrets@dfae8acd43a9e170fca5f90168da22f814fe4e9a # main
+        uses: rancher-eio/read-vault-secrets@282ca339e6cd3a2dd7ad92448b9389de9c88222a # main
         with:
           secrets: |
             secret/data/github/org/${{ github.repository_owner }}/github/app-rancher-automations appId | APP_ID ;
@@ -34,7 +34,7 @@ jobs:
 
       - name: Get GitHub App token
         id: get_token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ env.APP_ID }}
           private-key: ${{ env.PRIVATE_KEY }}

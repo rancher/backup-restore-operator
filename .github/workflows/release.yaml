@@ -80,7 +80,7 @@ jobs:
           prime-password: ${{ env.PRIME_STG_REGISTRY_PASSWORD }}
 
       - uses: rancherlabs/dep-fetch/actions/sync-deps@8a6149811cd65a1a26cf738e1de1223a454020ab # v0.3.1
-      - uses: rancher/orbs-automation/actions/classify-tag@bf1e0109f6865305131fee60ea63cc01551f0e18 # v0.0.11
+      - uses: rancher/orbs-automation/actions/classify-tag@6363dab2f17138c15851909a6fed17d904409ad4 # v0.0.14
         id: semver_check
         with:
           tag: ${{ github.ref_name }}

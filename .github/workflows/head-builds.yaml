@@ -30,7 +30,7 @@ jobs:
       - name: Check out the repository to the runner
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: rancherlabs/dep-fetch/actions/sync-deps@8a6149811cd65a1a26cf738e1de1223a454020ab # v0.3.1
-      - uses: rancher/orbs-automation/actions/build-tags@bf1e0109f6865305131fee60ea63cc01551f0e18 # v0.0.11
+      - uses: rancher/orbs-automation/actions/build-tags@6363dab2f17138c15851909a6fed17d904409ad4 # v0.0.14
         id: set-vars
     outputs:
       branch_tag: ${{ steps.set-vars.outputs.branch_tag }}
