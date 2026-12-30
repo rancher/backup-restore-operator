@@ -185,10 +185,7 @@ func (h *handler) OnBackupChange(_ string, backup *v1.Backup) (*v1.Backup, error
 	// check for retention
 	var cronSchedule cron.Schedule
 	if backup.Spec.Schedule != "" {
-		if err := h.deleteBackupsFollowingRetentionPolicy(backup); err != nil {
-			return h.setReconcilingCondition(backup, err)
-		}
-		cronSchedule, err = cron.ParseStandard(backup.Spec.Schedule)
+		cronSchedule, err = h.pruneAndSchedule(backup)
 		if err != nil {
 			return h.setReconcilingCondition(backup, err)
 		}
