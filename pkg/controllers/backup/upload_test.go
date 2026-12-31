@@ -9,6 +9,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TestCreateTarAndGzipClosesFile checks that the backup file is closed when CreateTarAndGzip returns. Some storage
+// uploads a file only when it is closed, so a backup that is still open can be lost.
+//
+// Linux shows the open files of a process as links in the directory /proc/self/fd. The test creates a backup and then
+// reads these links. When a link points to the backup file, the file is still open and the test fails.
 func TestCreateTarAndGzipClosesFile(t *testing.T) {
 	const fdDir = "/proc/self/fd"
 	if _, err := os.Stat(fdDir); err != nil {
