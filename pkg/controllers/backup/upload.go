@@ -41,18 +41,21 @@ func (h *handler) uploadToS3(backup *v1.Backup, objectStore *v1.S3ObjectStore, t
 	return os.RemoveAll(tmpBackupGzipFilepath)
 }
 
-func CreateTarAndGzip(backupPath, targetGzipPath, targetGzipFile, backupCRName string) error {
+func CreateTarAndGzip(backupPath, targetGzipPath, targetGzipFile, backupCRName string) (err error) {
 	logrus.Infof("Compressing backup CR %v", backupCRName)
 	gzipFile, err := os.Create(filepath.Join(targetGzipPath, targetGzipFile))
 	if err != nil {
 		return fmt.Errorf("error creating backup tar gzip file: %v", err)
 	}
+	// The last data is written when the writers are closed, and some file systems report a failed write only when the
+	// file is closed. The caller must get these errors, otherwise an incomplete backup is reported as completed.
+	defer func() { err = errors.Join(err, gzipFile.Close()) }()
 	// writes to gw will be compressed and written to gzipFile
 	gw := gzip.NewWriter(gzipFile)
-	defer gw.Close()
+	defer func() { err = errors.Join(err, gw.Close()) }()
 	// writes to tw will be written to gw
 	tw := tar.NewWriter(gw)
-	defer tw.Close()
+	defer func() { err = errors.Join(err, tw.Close()) }()
 
 	walkFunc := func(currPath string, info os.FileInfo, err error) error {
 		if currPath == backupPath {
