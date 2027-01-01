@@ -9,7 +9,7 @@ replace github.com/rancher/backup-restore-operator => ../../
 require (
 	github.com/rancher/backup-restore-operator v0.0.0
 	github.com/sirupsen/logrus v1.10.2
-	helm.sh/helm/v4 v4.3.2
+	helm.sh/helm/v4 v4.3.3
 	k8s.io/apimachinery v0.37.3
 	k8s.io/client-go v0.37.3
 	sigs.k8s.io/yaml v1.6.0
